@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: unit tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install test oracles
+        run: pip install -r requirements-dev.txt
+      - name: Fetch T-Pot reference files (for the patcher tests)
+        run: git clone --depth 1 https://github.com/telekom-security/tpotce.git "$RUNNER_TEMP/tpotce"
+      - name: Run tests
+        working-directory: tests
+        env:
+          AK_TPOT_SRC: ${{ runner.temp }}/tpotce
+        run: python -m unittest -v test_core test_smb test_ldap test_rdp test_main test_review_fixes
+      - name: Shell syntax
+        run: bash -n tpot/install_tpot_addon.sh && bash -n tests/real_clients.sh
+
+  docker:
+    name: docker image + real clients
+    runs-on: ubuntu-24.04
+    needs: unit
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install real clients
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends smbclient ldap-utils nmap curl
+      - name: Start standalone decoy (docker compose)
+        run: |
+          printf 'AK_PUBLIC_HOST=127.0.0.1\n' > .env
+          mkdir -p data/artexkilla && sudo chown -R 2000:2000 data/artexkilla
+          docker compose up -d --build
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1/ && break; sleep 1; done
+          docker compose ps
+      - name: Simulated ARTEX probe
+        run: python3 tools/simulate_artex.py 127.0.0.1
+      - name: Real clients
+        run: tests/real_clients.sh 127.0.0.1 80 445 389 3389
+      - name: Decoy log
+        if: always()
+        run: |
+          docker compose logs --no-color | tail -n 100
+          sudo cat data/artexkilla/log/artexkilla.json | tail -n 50
+      - name: Stop
+        if: always()
+        run: docker compose down
