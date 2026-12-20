@@ -1,0 +1,16 @@
+# Contributing
+
+- The decoy (`docker/artexkilla/dist/artexkilla/`) must stay **standard-library only** and run on Python 3.11+.
+- Every change comes with a test in `tests/` that fails without it. Run the suite before opening a PR:
+
+  ```sh
+  python3 -m venv .venv && . .venv/bin/activate
+  pip install -r requirements-dev.txt
+  git clone --depth 1 https://github.com/telekom-security/tpotce.git /tmp/tpotce   # optional
+  cd tests && AK_TPOT_SRC=/tmp/tpotce python -m unittest test_core test_smb test_ldap test_rdp test_main test_review_fixes
+  ```
+
+- Hostile input must never crash the process or make it block: keep reads bounded and handlers wrapped.
+- Never commit `.env`, `data/`, captured hashes, certificates or keys.
+- By contributing you agree that your contribution is licensed under the project licence
+  (PolyForm Noncommercial 1.0.0, see `LICENSE.md`).

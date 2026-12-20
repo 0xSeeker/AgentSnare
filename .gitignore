@@ -1,0 +1,21 @@
+# Local configuration and runtime data: never commit (may hold your IPs, webhook URLs,
+# captured credentials/hashes and the RDP private key)
+.env
+data/
+*.key
+*.pem
+*.crt
+rdp.lure
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
