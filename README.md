@@ -1,4 +1,9 @@
-# artex_deception — an ARTEX tripwire for SMB, RDP, LDAP (and HTTP)
+# artex_deception — an ARTEX tripwire for SMB, RDP, LDAP (and HTTP), built on Thinkst's [artex-killa](https://github.com/thinkst/artex-killa)
+
+> **Credit:** the technique that makes an ARTEX agent shut itself down (the "Blocked by hook" lure and the STOP
+> reply) is Thinkst's [artex-killa](https://github.com/thinkst/artex-killa). Source:
+> [Thinkst's artex-killa: the AI hacking agent that shuts itself down](https://explainx.ai/blog/thinkst-artex-killa-ai-hacking-agent-shut-itself-down-prompt-injection-canary-december-2026)
+> (explainx.ai, December 2026). See [NOTICE.md](NOTICE.md) for what is reused.
 
 > New here? Read **[HOW_IT_WORKS.md](HOW_IT_WORKS.md)** first: the technique, the architecture, what an attacker
 > sees on each protocol, example alerts, and how it was built and tested.
