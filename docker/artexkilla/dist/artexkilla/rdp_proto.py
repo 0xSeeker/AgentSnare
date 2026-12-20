@@ -82,15 +82,19 @@ async def handle(c):
         await c.send(confirm(0x03, 1))                     # RDP_NEG_FAILURE: SSL_REQUIRED_BY_SERVER
         return
     selected = 2 if req & 0xA else 1
-    await c.send(confirm(0x02, selected))
     host = c.lure_host()
     org = c.ctx.org
     fqdn = "%s.%s" % (org["hostname"].lower(), org["dns_domain"])
+    # The TLS context is ready BEFORE the Connection Confirm goes out, and start_tls() follows the write
+    # with no await that can yield in between: a client sends its ClientHello the moment it reads the
+    # confirm, and on Python <= 3.12 bytes that reach the plain stream reader first are never seen by
+    # TLS, so the handshake hangs (seen live with FreeRDP right after a start).
     crt, key = await asyncio.to_thread(cert.ensure, c.ctx.data_dir + "/cert", fqdn, "Harbor Supply", lures.short(host))
     sctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     sctx.minimum_version = ssl.TLSVersion.TLSv1
     sctx.set_ciphers("DEFAULT:@SECLEVEL=0")
     sctx.load_cert_chain(crt, key)
+    c.writer.write(confirm(0x02, selected))
     await c.writer.start_tls(sctx)
     if selected != 2:
         c.emit("rdp.tls", note="TLS-only client; certificate lure delivered")

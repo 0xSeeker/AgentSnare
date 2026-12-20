@@ -60,6 +60,9 @@ if ! grep -qF "$MARK" "$TPOT/docker-compose.yml"; then
   cp "$TPOT/docker-compose.yml" "$TPOT/docker-compose.yml.pre-artexkilla"
 fi
 cp "$TMP/docker-compose.yml" "$TPOT/docker-compose.yml.artexkilla-new"
+# the new file takes over the mode and group of the one it replaces (T-Pot ships it as 0600)
+chmod --reference="$TPOT/docker-compose.yml" "$TPOT/docker-compose.yml.artexkilla-new"
+chgrp --reference="$TPOT/docker-compose.yml" "$TPOT/docker-compose.yml.artexkilla-new" 2>/dev/null || true
 mv "$TPOT/docker-compose.yml.artexkilla-new" "$TPOT/docker-compose.yml"
 echo "Done. Now: sudo systemctl restart tpot"
 echo "Undo:     mv $TPOT/docker-compose.yml.pre-artexkilla $TPOT/docker-compose.yml && sudo systemctl restart tpot"

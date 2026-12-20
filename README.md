@@ -68,6 +68,10 @@ echo "AK_PUBLIC_HOST=<T-Pot IP>:8088" >> ~/tpotce/.env
 sudo systemctl restart tpot
 ```
 
+Right after a fresh T-Pot install, your user is in the `docker` group only from the next login (T-Pot asks
+for a reboot). Until then run the installer as `sg docker -c "./tpot/install_tpot_addon.sh --apply"`.
+T-Pot itself moves the host's real SSH to port 64295 and schedules a nightly reboot.
+
 What `--apply` does (the original is kept as `docker-compose.yml.pre-artexkilla`):
 
 - Builds `artexkilla:local`.
@@ -83,6 +87,7 @@ What `--apply` does (the original is kept as `docker-compose.yml.pre-artexkilla`
 
   It refuses to run if any of those ports is still published by another service.
 - **Re-run it after every T-Pot update.** It sees that the compose file is stock again and backs that up first.
+  The new compose file keeps the mode and group of the one it replaces (T-Pot ships it as `0600`).
   To undo: `mv docker-compose.yml.pre-artexkilla docker-compose.yml`.
 
 Useful queries in Kibana (Discover, index `logstash-*`):
@@ -141,7 +146,15 @@ docs/                       design and implementation plan
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt                 # test-only client libraries; the decoy needs none
 git clone --depth 1 https://github.com/telekom-security/tpotce.git /tmp/tpotce   # optional: T-Pot patcher tests
-cd tests && AK_TPOT_SRC=/tmp/tpotce python -m unittest test_core test_smb test_ldap test_rdp test_main test_review_fixes
+cd tests && AK_TPOT_SRC=/tmp/tpotce python -m unittest test_core test_smb test_ldap test_rdp test_main test_review_fixes test_installer test_rdp_tls_race
+```
+
+The RDP TLS race test is standard-library only, so it also runs on the image's own Python 3.12, where the race
+it covers actually shows up (newer Pythons hide it):
+
+```sh
+docker compose build    # or: docker build -t artexkilla:local docker/artexkilla
+docker run --rm -v "$PWD:/src:ro" -w /src/tests --entrypoint python3 artexkilla:local -m unittest test_rdp_tls_race
 ```
 
 Against a running decoy (yours, or a local one on high ports):
@@ -159,12 +172,25 @@ The unit tests cover:
   checked against an independently computed value;
 - LDAP with ldap3: rootDSE, filters, attribute selection, paged search, simple and NTLM binds,
   ASCII-safe values, and SASL GSS-SPNEGO;
-- RDP: X.224, TLS certificate, CredSSP/NTLM;
+- RDP: X.224, TLS certificate, CredSSP/NTLM, and a client that sends its TLS ClientHello immediately while the
+  certificate is still being prepared (`test_rdp_tls_race`);
 - config parsing;
 - the logstash and compose patches against T-Pot's real files;
-- the final-review regressions.
+- the final-review regressions;
+- the T-Pot installer's `--apply` run on a copy of a real T-Pot tree, with stand-in `docker` and `sudo`
+  (`test_installer`: file mode kept, first backup kept on re-runs).
 
 `real_clients.sh` passes 8/8 against Samba smbclient 4.23, OpenLDAP ldapsearch 2.6, Nmap 7.98 and FreeRDP 3.
+It joins nmap's 80-column wrapped script output back together before looking for the lure.
+
+**Live deployment test** (Ubuntu 26.04 VM, Docker 29.10, T-Pot 24.04.1 hive):
+
+- standalone compose: `simulate_artex.py` 7/7 and `real_clients.sh` 8/8 against the host's LAN IP;
+- T-Pot add-on: dry run, `--apply`, restart; 7/7 and 8/8 again (HTTP lure on 8088); events in Elasticsearch
+  with T-Pot's enrichment; other honeypots and tpotinit's firewall rules intact (only 389 and 8088 added);
+  undo restores the exact original containers and ports.
+
+The probes ran from the decoy host itself, against its LAN IP. Repeat them from another machine on your network.
 
 **CI** (`.github/workflows/ci.yml`) runs the unit tests on Python 3.11–3.13. It then builds the Docker image,
 starts the standalone compose stack and runs both checkers against it.
@@ -180,8 +206,8 @@ starts the standalone compose stack and runs both checkers against it.
 - RDP: no graphics session. Standard RDP security (no TLS) is refused.
 - A single connection logs at most 100 events, and an SMB compound is capped at 32 requests. There is no global
   connection limit yet, so a flood of slow connections can still exhaust the 256 MB container limit.
-- Verified with impacket, ldap3, Samba smbclient, OpenLDAP ldapsearch, Nmap and FreeRDP. The Docker image
-  and T-Pot add-on are exercised by CI and the scripts. Still run `tools/simulate_artex.py` on your own
+- Verified with impacket, ldap3, Samba smbclient, OpenLDAP ldapsearch, Nmap and FreeRDP, and deployed both
+  standalone and inside T-Pot 24.04.1 (see Tests). Still run `tools/simulate_artex.py` on your own
   deployment.
 - `nmap -sV` reports every decoy port as "http nginx", because HTTP is answered on every port so that
   `curl http://ip:445` gets the lure. ARTEX's own nmap cannot use `-sV`, but a human attacker may notice.

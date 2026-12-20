@@ -28,7 +28,7 @@ jobs:
         working-directory: tests
         env:
           AK_TPOT_SRC: ${{ runner.temp }}/tpotce
-        run: python -m unittest -v test_core test_smb test_ldap test_rdp test_main test_review_fixes
+        run: python -m unittest -v test_core test_smb test_ldap test_rdp test_main test_review_fixes test_installer test_rdp_tls_race
       - name: Shell syntax
         run: bash -n tpot/install_tpot_addon.sh && bash -n tests/real_clients.sh
 

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+Found by deploying standalone and inside T-Pot 24.04.1 and attacking both over the LAN IP.
+
+### Fixed
+
+- RDP: the TLS context is now ready before the X.224 Connection Confirm is sent, and `start_tls()` follows
+  the write directly. On Python 3.12 (the image's Python) a ClientHello sent right after the confirm could land
+  in the plain-text stream buffer; the handshake then hung and FreeRDP never saw the certificate lure
+  (about 3 in 4 connections right after a start).
+- T-Pot installer: `--apply` keeps the mode and group of `docker-compose.yml` (it became `0664` instead of
+  T-Pot's `0600`).
+- `tests/real_clients.sh`: joins nmap's wrapped script output before looking for the lure, so the check no
+  longer depends on where the IP length makes nmap break the line.
+
+### Added
+
+- `tests/test_rdp_tls_race.py` (standard library only, runs on the image's Python too) and
+  `tests/test_installer.py` (installer `--apply` on a copy of a T-Pot tree with stand-in docker/sudo); both in CI.
+- Docs: live deployment results, the `docker` group / `sg docker` note after a fresh T-Pot install.
+
 ## 0.1.0 - 2026-12-20
 
 First release.

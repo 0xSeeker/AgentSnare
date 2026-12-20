@@ -7,7 +7,14 @@
   python3 -m venv .venv && . .venv/bin/activate
   pip install -r requirements-dev.txt
   git clone --depth 1 https://github.com/telekom-security/tpotce.git /tmp/tpotce   # optional
-  cd tests && AK_TPOT_SRC=/tmp/tpotce python -m unittest test_core test_smb test_ldap test_rdp test_main test_review_fixes
+  cd tests && AK_TPOT_SRC=/tmp/tpotce python -m unittest test_core test_smb test_ldap test_rdp test_main test_review_fixes test_installer test_rdp_tls_race
+  ```
+
+  Also run the standard-library tests on the image's Python 3.12 (asyncio behaves differently there):
+
+  ```sh
+  docker run --rm -v "$PWD:/src:ro" -w /src/tests --entrypoint python3 artexkilla:local \
+    -m unittest test_core test_main test_rdp_tls_race
   ```
 
 - Hostile input must never crash the process or make it block: keep reads bounded and handlers wrapped.
