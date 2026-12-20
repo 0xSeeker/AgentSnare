@@ -207,6 +207,11 @@ NTLM AUTHENTICATE ───▶  ★ rdp.auth (NTLMv2 hash)
 
 Old clients that only offer the legacy "standard RDP security" (no TLS) are told "TLS required".
 
+The certificate is loaded *before* the "OK, use TLS" reply goes out, and the switch to TLS happens right after
+it. A client like FreeRDP sends its TLS hello the instant it reads that reply; on Python 3.12 a hello that
+arrived before the switch was lost and the connection hung. Live testing caught this, and
+`tests/test_rdp_tls_race.py` now covers it.
+
 ---
 
 ## 6. One attack, as it appears in the log
@@ -286,6 +291,7 @@ The installer is safe to try:
 - With `--apply` it stops at the first error, and only replaces a file after the new version has been built
   and checked.
 - It keeps `docker-compose.yml.pre-artexkilla` so you can undo.
+- The new compose file keeps the original's permissions (`0600`) and group.
 
 ---
 
@@ -306,7 +312,18 @@ The installer is safe to try:
 5. **Independent review:** a separate reviewer audited everything and found 1 critical and 8 important issues.
    Examples: the installer could have emptied T-Pot's compose file, `printf | nc` requests got no lure, NLA-only
    RDP clients were refused, and T-Pot hive credentials could leak into logs. Each was fixed with a test that
-   failed first. Final result: **50/50 tests passing**.
+   failed first.
+6. **Live deployment:** Docker and T-Pot 24.04.1 (hive) were installed on an Ubuntu 26.04 VM. Both the
+   standalone decoy and the T-Pot add-on were attacked through the host's LAN IP with `simulate_artex.py`
+   (7/7) and real tools (`real_clients.sh`, 8/8: smbclient, ldapsearch, nmap, FreeRDP). For T-Pot this also
+   checked:
+   - events reach Elasticsearch/Kibana with T-Pot's enrichment;
+   - the other honeypots and the firewall rules are untouched, apart from the two new ports;
+   - the undo gives back the exact original setup.
+
+   This found two bugs, each fixed with a test that failed first: an RDP TLS race that made FreeRDP hang right
+   after the decoy started, and the installer loosening the compose file's permissions.
+   Final result: **56/56 tests passing**.
 
 ---
 
@@ -316,8 +333,8 @@ The installer is safe to try:
 
 - **The stop is a prompt injection.** Thinkst tested it against several ARTEX versions with one LLM. Other
   models or future ARTEX releases may resist it. Detection still works regardless.
-- **Not yet tried against:** Samba `smbclient`, `xfreerdp`, or an actual Docker or T-Pot deployment. Docker
-  wasn't available where this was built.
+- **Tested from the decoy host itself:** the live tests targeted the host's LAN IP from the same machine.
+  Repeat them from another machine, and with netexec, before relying on it.
 - **Protocol coverage:** SMB is 2.0.2/2.1 only (no SMB1-only clients, no file browsing). LDAP has no TLS. RDP
   never offers a desktop.
 
@@ -332,9 +349,9 @@ The installer is safe to try:
 
 **Suggested next steps:**
 
-1. Deploy standalone in a lab.
-2. Run `tools/simulate_artex.py` from another machine.
-3. Point smbclient, netexec, ldapsearch and xfreerdp at the decoy.
+1. Run `tools/simulate_artex.py` and `tests/real_clients.sh` from another machine on the network.
+2. Point netexec at the decoy (not tried yet; smbclient, ldapsearch, nmap and FreeRDP were).
+3. Leave it running inside T-Pot for a while and watch the Kibana queries from the README.
 4. Ideally, run a real ARTEX task against it and watch for the `artex.intent` alert.
 
 ---

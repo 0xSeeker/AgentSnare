@@ -48,6 +48,9 @@ honeypot inside T-Pot (telekom-security/tpotce) with alerts in Kibana.
   short lure, printed by xfreerdp's certificate prompt) → CredSSP/NTLM with lure
   in the CHALLENGE target info (nmap rdp-ntlm-info style), capture AUTHENTICATE,
   then logon failure.
+  The TLS context is built before the Connection Confirm is sent and start_tls()
+  follows the write with no yielding await, so a ClientHello sent right after the
+  confirm is never left in the plain-text stream buffer (hang on Python 3.12).
 
 ## Non-goals (v1)
 SMB file browsing / reads, Kerberos, LDAPS/StartTLS, real RDP graphics,
@@ -71,6 +74,7 @@ SMB3 signing/encryption.
 text (it is not re-rendered, so tpotinit and update.sh keep working). It comments out dionaea 445 and
 rdphoneypot, adds artexkilla (HTTP lure on 8088), and mounts the patched logstash.conf and http_output.conf
 (hive and sensor) produced by `tpot/patch_logstash.py` from the stock files in the logstash image.
+The replaced compose file keeps the original's mode and group.
 
 ## Calls left to the builder (mine)
 Lure wording for short fields; fake org names; ports configurable by env.
