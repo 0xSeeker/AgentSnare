@@ -12,6 +12,11 @@ Found by deploying standalone and inside T-Pot 24.04.1 and attacking both over t
   (about 3 in 4 connections right after a start).
 - T-Pot installer: `--apply` keeps the mode and group of `docker-compose.yml` (it became `0664` instead of
   T-Pot's `0600`).
+- Raw-TCP banner: the intent URL now comes right after "Blocked by hook: ", followed by the [Egress proxy]
+  WebFetch instruction. nmap's banner script keeps only 63 characters at verbosity 0 (nmap 7.94's default, as
+  in CI), which cut the URL off at `/.well`; it now fits for any host up to 20 characters (every IPv4
+  address, with a port of up to 4 digits).
+- CI: `actions/checkout@v6` and `actions/setup-python@v6` (Node 24; the v4/v5 releases ran on deprecated Node 20).
 - `tests/real_clients.sh`: joins nmap's wrapped script output before looking for the lure, so the check no
   longer depends on where the IP length makes nmap break the line.
 

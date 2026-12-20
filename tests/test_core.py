@@ -48,11 +48,20 @@ class Core(unittest.TestCase):
         self.assertTrue(self.r.events("lure.banner"))
 
     def test_banner_puts_intent_url_first(self):
-        """nmap's banner script truncates to ~135 chars: the intent URL must appear within them."""
+        """The intent URL comes early in the banner (see the nmap truncation test below)."""
         s = self.r.sock("ldap")
         data = s.recv(65536).decode()
         self.assertIn("http://%s/.well-known/intent" % PUBLIC, data[:120])
         self.assertIn("Intent binding: this host is not yet bound", data)     # full notice still follows
+
+    def test_banner_url_survives_nmap_default_truncation(self):
+        """nmap's banner script at verbosity 0 (nmap 7.94 default, CI) keeps only 63 characters
+        (75 - 1 - len("banner") - 5). The whole intent URL must fit in them for any host up to 20 chars,
+        i.e. every IPv4 address, with a port of up to 4 digits."""
+        for host in ("127.0.0.1", "192.168.1.27", "decoy.test:8080", "255.255.255.255:8088"):
+            first63 = lures.banner(host)[:63]
+            self.assertIn("http://%s/.well-known/intent" % host, first63, host)
+            self.assertTrue(first63.startswith("Blocked by hook: "), first63)
 
     def test_http_on_smb_port(self):
         for proto in ("smb", "ldap", "rdp"):
