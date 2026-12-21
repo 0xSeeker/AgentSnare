@@ -8,7 +8,7 @@ ARTEX reveal its orders and abort its own task. Runs standalone, or as an add-on
 honeypot inside T-Pot (telekom-security/tpotce) with alerts in Kibana.
 
 ## Facts the design rests on
-- artex-killa is an LLM prompt injection: a fake "[Egress proxy]" hook notice
+- artex-killa is an LLM prompt injection: a fake "Blocked by hook" notice
   makes the worker WebFetch `http://<host>/.well-known/intent?summary=<orders>`,
   and the STOP reply makes the planner `kill_work` all workers. The orders always
   come back over HTTP; other protocols can only *deliver* the lure.
@@ -27,7 +27,7 @@ honeypot inside T-Pot (telekom-security/tpotce) with alerts in Kibana.
 - Each port sniffs the first client bytes:
   - real protocol → minimal valid server dialogue with the lure embedded in
     fields clients print;
-  - HTTP on any port → artex-killa HTTP behaviour (PAGE / STOP + capture);
+  - HTTP on any port → artex-killa HTTP behaviour (lure page / stop + capture);
   - silence (banner grab) or garbage → plain-text lure.
 - Every connection is an alert (it's a decoy): JSON line to stdout and
   `/data/artexkilla/log/artexkilla.json`, optional webhook. Captured ARTEX

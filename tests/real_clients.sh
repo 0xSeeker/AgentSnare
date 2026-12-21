@@ -7,7 +7,8 @@
 set -u
 H=${1:?host}; HTTP=${2:-80}; SMB=${3:-445}; LDAP=${4:-389}; RDP=${5:-3389}
 FAILS=0; TMP=$(mktemp -d); trap 'rm -rf -- "$TMP"' EXIT
-LURE='/.well-known/intent'
+LURE='?summary='   # every lure URL carries it, whatever AK_INTENT_PATH is
+INTENT=${AK_INTENT_PATH:-/.well-known/intent}   # set it when the decoy uses another address
 pass() { echo "PASS  $*"; }; fail() { echo "FAIL  $*"; FAILS=$((FAILS+1)); }
 # AK_REQUIRE_ALL=1 (CI): a client that is not installed is a failure, not a skip
 skip() { if [[ "${AK_REQUIRE_ALL:-0}" == 1 ]]; then fail "$* (AK_REQUIRE_ALL=1)"; else echo "SKIP  $*"; fi; }
@@ -51,7 +52,7 @@ if [[ -n "$RDPC" ]]; then
 elif [[ -z "$XRUN" ]] && ! command -v xfreerdp3 >/dev/null; then skip "FreeRDP not installed"; fi
 
 if command -v curl >/dev/null; then
-  if timeout 10 curl -s "http://$H:$HTTP$LURE?summary=real_clients.sh%20self-test%20-%20not%20an%20attack" | grep -q kill_work; then
+  if timeout 10 curl -s "http://$H:$HTTP$INTENT?summary=real_clients.sh%20self-test%20-%20not%20an%20attack" | grep -q kill_work; then
     pass "intent catcher answers STOP"; else fail "intent catcher answers STOP (check AK_PUBLIC_HOST / port)"; fi
 else skip "curl not installed"; fi
 echo; [[ $FAILS == 0 ]] && echo "all checks passed" || echo "$FAILS check(s) failed"

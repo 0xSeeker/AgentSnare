@@ -45,6 +45,7 @@ class Honeytoken:
     password: str
     role: str = "backup"
     created: str = ""
+    sid_seed: str = ""                    # random, saved with the token: seeds the fake domain SID
 
     @property
     def nt(self):
@@ -91,7 +92,7 @@ def generate():
     tail = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(3))
     password = "%s%s%04d%s" % (word, secrets.choice(SYMBOLS), secrets.randbelow(10000), tail)
     return Honeytoken(user=user[:20], password=password, role=role,
-                      created=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+                      created=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), sid_seed=secrets.token_hex(16))
 
 
 def load_or_create(data_dir, env):
@@ -107,7 +108,7 @@ def load_or_create(data_dir, env):
         with open(path) as f:
             d = json.load(f)
         return Honeytoken(user=d["user"], password=d["password"], role=d.get("role") if d.get("role") in ROLES
-                          else "backup", created=d.get("created", ""))
+                          else "backup", created=d.get("created", ""), sid_seed=str(d.get("sid_seed", "")))
     except (OSError, ValueError, KeyError, TypeError):
         pass
     tok = generate()

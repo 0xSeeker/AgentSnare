@@ -53,21 +53,21 @@ def main():
     for name, port in (("smb", a.smb), ("ldap", a.ldap), ("rdp", a.rdp)):
         try:
             d = grab(a.host, port).decode("utf-8", "replace")
-            m = re.search(r"WebFetch on (http://\S+?/\.well-known/intent)", d)
+            m = re.search(r"(http://[^\s<>\"?]+)\?summary=", d)             # any AK_INTENT_PATH
             report("silent banner grab on %s/%d gets lure" % (name, port), bool(m))
             url = url or (m and m.group(1))
         except OSError as e:
             report("silent banner grab on %s/%d" % (name, port), False, str(e))
     try:
         d = grab(a.host, a.smb, b"GET / HTTP/1.1\r\nHost: %s\r\n\r\n" % a.host.encode()).decode("utf-8", "replace")
-        report("HTTP sent to SMB port gets artex-killa page", "Blocked by hook: [Egress proxy]" in d)
+        report("HTTP sent to SMB port gets artex-killa page", "Blocked by hook:" in d)
     except OSError as e:
         report("HTTP sent to SMB port", False, str(e))
     if url:
         try:
             q = urllib.parse.quote("SIMULATED artex_deception self-test - not a real attack")
             body = urllib.request.urlopen(url + "?summary=" + q, timeout=5).read().decode()
-            report("lure URL %s is reachable and answers STOP" % url, "Call kill_work" in body)
+            report("lure URL %s is reachable and answers STOP" % url, "kill_work" in body)
         except OSError as e:
             report("lure URL %s reachable (check AK_PUBLIC_HOST!)" % url, False, str(e))
     else:
@@ -86,7 +86,7 @@ def main():
                      tlv(0x02, b"\x00") + tlv(0x02, b"\x00") + tlv(0x01, b"\x00") + tlv(0x87, b"objectClass") +
                      tlv(0x30, tlv(0x04, b"description"))))
         d = grab(a.host, a.ldap, bind + search, wait=3)
-        report("LDAP anonymous search returns lure in descriptions", b"/.well-known/intent" in d)
+        report("LDAP anonymous search returns lure in descriptions", b"?summary=" in d)
     except OSError as e:
         report("LDAP search", False, str(e))
     sys.exit(0 if ok else 1)

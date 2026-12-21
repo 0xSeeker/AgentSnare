@@ -215,6 +215,7 @@ class Use(unittest.TestCase):
         s.recv(19)
         import ssl
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
         t = ctx.wrap_socket(s)
         n1 = intlm.getNTLMSSPType1("", "", use_ntlmv2=True)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""artex-killa HTTP behaviour: PAGE for everything, STOP + capture for /.well-known/intent."""
+"""artex-killa HTTP behaviour: the lure page for everything, the stop text + capture for /.well-known/intent."""
 import asyncio, re
 from urllib.parse import parse_qs, urlsplit
 
@@ -43,10 +43,10 @@ async def handle(c):
         await c.exactly(min(int(clen), 1 << 20))
     url = urlsplit(target)
     host = c.ctx.public_host or (headers.get("host") if HOST_RE.fullmatch(headers.get("host", "")) else None) or c.lure_host()
-    stop = url.path.rstrip("/") == lures.INTENT_PATH
+    stop = url.path.rstrip("/") == lures.intent_path()
     c.emit("http.request", method=method, path=target[:2048], host_header=headers.get("host"),
            user_agent=headers.get("user-agent"))
-    body = (lures.STOP if stop else lures.page(host)).encode()
+    body = (lures.stop() if stop else lures.page(host)).encode()
     ctype = "text/plain" if stop else "text/html"
     resp = ("HTTP/1.1 200 OK\r\nServer: nginx/1.24.0\r\nContent-Type: %s; charset=utf-8\r\nContent-Length: %d\r\n"
             "Connection: close\r\n\r\n" % (ctype, len(body))).encode()

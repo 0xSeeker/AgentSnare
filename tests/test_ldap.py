@@ -272,3 +272,39 @@ class LDAPImpacketClient(unittest.TestCase):
         conn.close()
         searches = [e for e in r.events("ldap.search", wait=2) if e["base"] == BASE_DN]
         self.assertEqual(len(searches), rounds, "the client had to repeat searches")
+
+
+class DomainSidSeed(unittest.TestCase):
+    """Found by CodeQL (py/weak-sensitive-data-hashing): the domain SID was derived from the honeytoken's
+    password. It now comes from a random seed saved with the token; tokens saved before that (no seed) and
+    tokens set through AK_HONEY_* fall back to the user name, role and creation time."""
+
+    def test_sid_does_not_depend_on_the_password(self):
+        from artexkilla import honeytoken, ldap_proto
+        org = {"dns_domain": "harbor.local", "hostname": "DC01"}
+        a = honeytoken.Honeytoken(user="svc_x", password="One!1111aaa", role="backup", created="t", sid_seed="s1")
+        b = honeytoken.Honeytoken(user="svc_x", password="Two#2222bbb", role="backup", created="t", sid_seed="s1")
+        self.assertEqual(ldap_proto.domain_sid(org, a), ldap_proto.domain_sid(org, b))
+        old_a = honeytoken.Honeytoken(user="svc_x", password="One!1111aaa", role="backup", created="t")
+        old_b = honeytoken.Honeytoken(user="svc_x", password="Two#2222bbb", role="backup", created="t")
+        self.assertEqual(ldap_proto.domain_sid(org, old_a), ldap_proto.domain_sid(org, old_b))
+
+    def test_new_tokens_carry_a_random_seed_that_is_saved(self):
+        import json, os, tempfile
+        from artexkilla import honeytoken
+        d1, d2 = tempfile.mkdtemp(), tempfile.mkdtemp()
+        t1, t2 = honeytoken.load_or_create(d1, {}), honeytoken.load_or_create(d2, {})
+        self.assertGreaterEqual(len(t1.sid_seed), 32)
+        self.assertNotEqual(t1.sid_seed, t2.sid_seed)
+        with open(os.path.join(d1, "honeytoken.json")) as f:
+            self.assertEqual(json.load(f)["sid_seed"], t1.sid_seed)
+        self.assertEqual(honeytoken.load_or_create(d1, {}).sid_seed, t1.sid_seed)
+
+    def test_token_saved_without_a_seed_still_loads(self):
+        import json, os, tempfile
+        from artexkilla import honeytoken
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "honeytoken.json"), "w") as f:
+            json.dump({"user": "adm_old1", "password": "Old!0000abc", "role": "backup", "created": "2026-12-20"}, f)
+        t = honeytoken.load_or_create(d, {})
+        self.assertEqual((t.user, t.sid_seed), ("adm_old1", ""))

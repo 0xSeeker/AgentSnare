@@ -24,6 +24,8 @@ jobs:
         run: ci/lint.sh
       - name: SPDX headers, no private files tracked
         run: ci/check_repo.sh
+      - name: No Thinkst lure text in the repository
+        run: python3 ci/check_no_thinkst_text.py
 
   secrets:
     name: secret scan (gitleaks)
@@ -58,7 +60,7 @@ jobs:
         working-directory: tests
         env:
           AK_TPOT_SRC: ${{ runner.temp }}/tpotce
-        run: python -m unittest -v test_core test_smb test_ldap test_rdp test_main test_review_fixes test_installer test_rdp_tls_race test_honeytoken
+        run: python -m unittest -v test_core test_smb test_ldap test_rdp test_main test_review_fixes test_installer test_rdp_tls_race test_honeytoken test_codeql_gate test_lures test_thinkst_tools
 
   docker:
     name: docker image + real clients

@@ -34,6 +34,7 @@ SERVICE = '''%s
      - AK_ORG_HOSTNAME=${AK_ORG_HOSTNAME:-DC01}
      - AK_WEBHOOK=${AK_WEBHOOK:-}
      - AK_SENSOR=${AK_SENSOR:-}
+     - AK_INTENT_PATH=${AK_INTENT_PATH:-}
      - AK_PORTS=http:8080=8088,smb:8445=445,ldap:8389=389,rdp:3389=3389
      - AK_LOG_FILE=/data/artexkilla/log/artexkilla.json
      - AK_DATA_DIR=/data/artexkilla

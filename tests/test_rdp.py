@@ -53,6 +53,7 @@ class RDP(unittest.TestCase):
 
     def tls(self, s):
         c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        c.minimum_version = ssl.TLSVersion.TLSv1_2
         c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
         return c.wrap_socket(s)
 

@@ -12,7 +12,7 @@ for r in $(seq 1 "$ROUNDS"); do
   for n in 1 2; do
     out=$(docker run --rm artex-attacker:ci bash -c \
       "echo N | timeout 30 xvfb-run -a xfreerdp3 /v:$H:$RDP /u:selftest /p:selftest /d:HARBOR 2>&1" || true)
-    if grep -q '/.well-known/intent' <<< "$out"; then echo "PASS  round $r connection $n: certificate lure"
+    if grep -q -- '?summary=' <<< "$out"; then echo "PASS  round $r connection $n: certificate lure"
     else echo "FAIL  round $r connection $n: no certificate lure"; grep -iE 'ERRCONNECT|error' <<< "$out" | head -3; fails=$((fails+1)); fi
   done
 done

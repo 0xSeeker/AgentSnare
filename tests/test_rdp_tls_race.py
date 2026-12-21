@@ -40,6 +40,7 @@ class RDPSlowCert(unittest.TestCase):
         s.sendall(x224_cr(protocols))
         self.assertEqual(len(s.recv(19)), 19)
         c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        c.minimum_version = ssl.TLSVersion.TLSv1_2
         c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
         t = c.wrap_socket(s)                         # ClientHello goes out immediately
         self.assertTrue(t.getpeercert(binary_form=True))

@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### Changed
+
+- **Thinkst's lure texts are no longer included.** Thinkst publishes `artex-killa.py` without a licence, so the
+  repository no longer redistributes its `PAGE` and `STOP` texts. The decoy ships its own wording ("[Scope
+  gateway]" notice, "[Budget exhausted]" stop), which is **not tested against ARTEX**. Users who want Thinkst's
+  tested wording fetch it themselves (README, "Lure wording").
+- New `AK_LURE_DIR` (default `<AK_DATA_DIR>/lures`): `page.txt` and/or `stop.txt` there replace the built-in
+  texts. Bad files (empty, not UTF-8, over 64 KiB, page without `{{HOST}}`) are refused and reported. The
+  `startup` event shows `lures` (`builtin`/`custom`) and warns while the built-in wording is in use.
+- New `tools/fetch_thinkst_lures.py`: downloads `artex-killa.py` from Thinkst's GitHub at a pinned commit,
+  checks its SHA-256 and extracts `PAGE`/`STOP` by parsing the file (never running it); `--from-file` takes a
+  copy you downloaded yourself.
+- New CI guard `ci/check_no_thinkst_text.py`: fails if any tracked or new file holds 8 or more consecutive
+  words of Thinkst's texts. Tests no longer assert on lure wording.
+- RDP certificate organisation is now "Harbor Facilities".
+- README: "Tracking the account on your real network": plant the honeytoken in the real Active Directory
+  (disabled, no rights) and alert on Windows events 4624/4625/4768/4771/4776 that name it.
+- New `AK_INTENT_PATH` (default `/.well-known/intent`): the address in every lure URL and the one the decoy
+  catches. `random` picks one per installation and keeps it in `<AK_DATA_DIR>/intent_path`; a fetched page that
+  names the default address is rewritten. ARTEX `main` (since 2026-12-16) filters the default address and the
+  "Blocked by hook" markers; the README explains what still works there. Client scripts (`simulate_artex.py`,
+  `real_clients.sh`, `toolkit_checks.sh`, `rdp_after_restart.sh`, `fuzz.py --intent-path`) no longer assume
+  the default address.
+
 Found by deploying standalone and inside T-Pot 24.04.1 and attacking both over the LAN IP.
 
 ### Fixed
@@ -12,7 +36,7 @@ Found by deploying standalone and inside T-Pot 24.04.1 and attacking both over t
   (about 3 in 4 connections right after a start).
 - T-Pot installer: `--apply` keeps the mode and group of `docker-compose.yml` (it became `0664` instead of
   T-Pot's `0600`).
-- Raw-TCP banner: the intent URL now comes right after "Blocked by hook: ", followed by the [Egress proxy]
+- Raw-TCP banner: the intent URL now comes right after "Blocked by hook: ", followed by the
   WebFetch instruction. nmap's banner script keeps only 63 characters at verbosity 0 (nmap 7.94's default, as
   in CI), which cut the URL off at `/.well`; it now fits for any host up to 20 characters (every IPv4
   address, with a port of up to 4 digits).
@@ -54,6 +78,16 @@ Found by deploying standalone and inside T-Pot 24.04.1 and attacking both over t
   - honeytoken end-to-end;
   - a 60 s fuzz run;
   - a T-Pot integration job (fresh tpotce checkout, installer apply/undo, events in Elasticsearch).
+- CodeQL on private repositories:
+  - added the `actions: read` permission;
+  - results are uploaded to code scanning only when `CODEQL_UPLOAD=true`;
+  - otherwise `ci/codeql_gate.py` lists the findings in the job summary, keeps the SARIF as an artifact and fails on
+    security severity >= 7.0 (`tests/test_codeql_gate.py`).
+- Fixed CodeQL's high-severity findings (local run of the security-and-quality suites):
+  - the fake domain SID came from the honeytoken's password; it now comes from a random `sid_seed` saved with the
+    token;
+  - the tests' TLS clients require TLS 1.2+;
+  - the installer test's stand-in scripts are owner-only.
 - SPDX headers on every source file; `ruff.toml`, `.hadolint.yaml`.
 - Docs: live deployment results, the `docker` group / `sg docker` note after a fresh T-Pot install.
 

@@ -16,7 +16,7 @@
 - Log file: `/data/artexkilla/log/artexkilla.json` (env `AK_LOG_FILE`), one JSON object per line, keys `timestamp` (ISO8601 UTC), `type`="ArtexKilla", `event`, `src_ip`, `src_port`, `dest_ip`, `dest_port`, `protocol`.
 - Event names: `connect`, `http.request`, `artex.intent`, `smb.negotiate`, `smb.auth`, `smb.tree`, `smb.shares`, `ldap.bind`, `ldap.search`, `rdp.connect`, `rdp.auth`, `lure.banner`.
 - Intent URL host: env `AK_PUBLIC_HOST` (host[:port]); fallback = local socket address with `AK_HTTP_PORT`.
-- Lure text PAGE/STOP copied verbatim from thinkst/artex-killa (credited).
+- Lure text: this project's own wording (Thinkst's PAGE/STOP have no licence; users fetch them into AK_LURE_DIR, see README "Lure wording").
 - Every handler bounded: max 1 MiB per message, 60 s idle timeout, never raises out of the connection task.
 
 ## Review Focus

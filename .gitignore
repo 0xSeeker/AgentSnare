@@ -20,3 +20,8 @@ venv/
 .vscode/
 *.swp
 .DS_Store
+
+# Lure texts you fetched from Thinkst (tools/fetch_thinkst_lures.py): yours to use, not to redistribute
+lures/
+page.txt
+stop.txt

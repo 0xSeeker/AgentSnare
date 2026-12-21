@@ -30,12 +30,12 @@ class HttpBareLF(unittest.TestCase):                                      # I1
     def test_bare_lf_request_gets_page(self):
         for proto in ("http", "smb"):
             out, took = self.raw(proto, b"GET / HTTP/1.0\n\n")
-            self.assertIn("Blocked by hook: [Egress proxy]", out)
+            self.assertIn("Blocked by hook:", out)
             self.assertLess(took, 3)
 
     def test_http09_style_request_line_gets_page(self):
         out, took = self.raw("http", b"GET /\r\n")
-        self.assertIn("Blocked by hook: [Egress proxy]", out)
+        self.assertIn("Blocked by hook:", out)
         self.assertLess(took, 3)
 
     def test_bare_lf_intent_captured(self):

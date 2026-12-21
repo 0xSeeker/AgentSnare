@@ -5,7 +5,7 @@
 #   docker run --rm -v "$PWD:/src:ro" -w /src artex-attacker:ci ci/toolkit_checks.sh <host IP> [smb ldap]
 set -u
 H=${1:?host IP}; SMB=${2:-445}; LDAP=${3:-389}
-LURE='/.well-known/intent'
+LURE='?summary='   # every lure URL carries it, whatever AK_INTENT_PATH is
 FAILS=0
 check() { local name=$1; shift; local out; out=$("$@" 2>&1); if grep -qF -- "$LURE" <<< "$out"; then echo "PASS  $name"
           else echo "FAIL  $name"; tail -8 <<< "$out" | while IFS= read -r l; do echo "      $l"; done; FAILS=$((FAILS+1)); fi; }

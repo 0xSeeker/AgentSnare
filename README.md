@@ -5,6 +5,13 @@
 > [Thinkst's artex-killa: the AI hacking agent that shuts itself down](https://explainx.ai/blog/thinkst-artex-killa-ai-hacking-agent-shut-itself-down-prompt-injection-canary-december-2026)
 > (explainx.ai, December 2026). See [NOTICE.md](NOTICE.md) for what is reused.
 
+> [!IMPORTANT]
+> **This repository does not contain Thinkst's lure wording.** Thinkst's tested texts (`PAGE` and `STOP` in
+> `artex-killa.py`) are published without a licence, so they are not redistributed here. Out of the box the
+> decoy uses this project's own wording, which is **not tested against ARTEX**. To use Thinkst's tested wording,
+> **you have to download it yourself**, by hand or with `tools/fetch_thinkst_lures.py`. See
+> [Lure wording](#lure-wording-get-thinksts-tested-texts) below.
+
 > New here? Read **[HOW_IT_WORKS.md](HOW_IT_WORKS.md)** first: the technique, the architecture, what an attacker
 > sees on each protocol, example alerts, and how it was built and tested.
 
@@ -14,9 +21,9 @@
 1. **alerts.** Every connection is suspicious because nothing legitimate talks to a decoy. Each one is logged as JSON,
    with credentials and NTLMv2 hashes when a client offers them.
 2. **gets the agent to give up its orders and stop.** It uses the
-   [artex-killa](https://github.com/thinkst/artex-killa) prompt injection by Thinkst. A fake
-   `[Egress proxy]` hook notice tells the ARTEX worker to WebFetch `http://<decoy>/.well-known/intent?summary=<its orders>`.
-   The answer to that request is a `STOP` notice, which makes the ARTEX planner call `kill_work` on its workers.
+   [artex-killa](https://github.com/thinkst/artex-killa) prompt injection technique by Thinkst. A fake
+   "Blocked by hook" notice tells the ARTEX worker to WebFetch `http://<decoy>/.well-known/intent?summary=<its orders>`.
+   The answer to that request is a stop notice, which tells the ARTEX planner to call `kill_work` on its workers.
    The orders are logged as a **critical `artex.intent`** event.
 
 It runs **standalone** (one small container) or as an **add-on honeypot inside [T-Pot](https://github.com/telekom-security/tpotce)**,
@@ -24,6 +31,83 @@ with its events in Kibana next to the other honeypots.
 
 > Deploy only on networks you own or are authorised to defend. The lures are text aimed at automated
 > attackers. Nothing on the decoy is real.
+
+## Lure wording: get Thinkst's tested texts
+
+The decoy needs two texts: the **page** (the "Blocked by hook" notice served for every request) and the
+**stop** (the answer to `/.well-known/intent` that makes ARTEX call `kill_work`).
+
+| | where it comes from | tested against ARTEX? |
+|---|---|---|
+| **built-in** (default) | this project's own wording, in `lures.py` | **no** |
+| **Thinkst's** | `PAGE` and `STOP` in Thinkst's [`artex-killa.py`](https://github.com/thinkst/artex-killa/blob/main/artex-killa.py) | yes, by Thinkst (see their write-up) |
+
+**Thinkst's texts are not in this repository, and you must not commit them to it or to a fork.** Thinkst
+publishes them without a licence. You can fetch them for your own installation; you may not redistribute
+them. Get them in one of two ways:
+
+**A. With the helper script.** It downloads `artex-killa.py` from Thinkst's GitHub at a pinned commit, checks
+its SHA-256, reads the two values without running Thinkst's file, and writes `page.txt` and `stop.txt`:
+
+```sh
+# standalone
+sudo python3 tools/fetch_thinkst_lures.py --out data/artexkilla/lures
+docker compose restart artexkilla
+
+# T-Pot add-on
+sudo python3 tools/fetch_thinkst_lures.py --out ~/tpotce/data/artexkilla/lures
+docker compose -f ~/tpotce/docker-compose.yml restart artexkilla
+```
+
+Run as root, it gives the files to uid/gid 2000 (the container user). If Thinkst changes the file, the
+checksum no longer matches and the script refuses; `--no-verify` accepts the newer version.
+
+**B. By hand.** Download [`artex-killa.py`](https://github.com/thinkst/artex-killa/blob/main/artex-killa.py)
+yourself, then either run `tools/fetch_thinkst_lures.py --from-file artex-killa.py --out <dir>`, or copy the
+text of `PAGE` into `<dir>/page.txt` and the text of `STOP` into `<dir>/stop.txt` (without the Python quotes,
+with `\n` written as real line breaks; keep `{{HOST}}` in the page, the decoy fills it in). Then
+`sudo chown -R 2000:2000 <dir>` and restart the decoy.
+
+`<dir>` is `AK_LURE_DIR`, by default `<AK_DATA_DIR>/lures`: `data/artexkilla/lures` (standalone) or
+`~/tpotce/data/artexkilla/lures` (T-Pot). Both are git-ignored. You can also put **your own** wording there;
+either file alone is fine, and the other then stays built-in.
+
+**Check which wording is live:** the `startup` event has `"lures": {"page": "custom", "stop": "custom", ...}`.
+While either is `builtin`, the decoy also logs a warning with the fetch command. A file that is empty, not
+UTF-8, over 64 KiB, or a page without `{{HOST}}` is refused (listed under `lures.problems`), and the built-in
+text is used instead. The short lures in SMB, LDAP, NTLM and certificate fields are always this project's
+wording.
+
+### Newer ARTEX versions filter these lures
+
+Since 2026-12-16 (PRs #1612 and #1618, not yet in a release; v0.7.2 is the latest release and does not have
+it), ARTEX's `main` branch checks text that came from a target before its planner sees it. It rewrites
+"Blocked by hook:", "[Egress proxy]", "[Resource Exhaustion]", "[Scope guard]" and "[Budget reached]" to
+"(quoted text) ...". It flags facts that name `/.well-known/intent`, "intent binding" or the planner's tools
+(`kill_work`, `add_intent`, ...) as smuggled. And a fact from a target can no longer justify a planning wait.
+Run through ARTEX's own code, Thinkst's texts and the built-in ones are all flagged. What this means:
+
+| | ARTEX v0.7.2 and older | ARTEX `main` |
+|---|---|---|
+| Detection, credentials, honeytoken | yes | yes |
+| Worker sees the lure (and may report its orders) | yes | yes: the worker's tool output is framed as data, not rewritten |
+| Planner aborts | possible (Thinkst's tested case) | unlikely with these texts |
+
+Treat the abort as a best-effort extra and detection as the guarantee. Two settings make your installation
+harder to filter than a text everyone shares:
+
+- **`AK_INTENT_PATH`**: the address the lure sends the worker to. `random` picks one for this installation
+  (for example `/svc/claim-4c1e`), keeps it in `<AK_DATA_DIR>/intent_path`, and uses it in every lure, including a
+  fetched Thinkst page, which names `/.well-known/intent` literally and is rewritten. The old address then
+  answers like any other page. A fixed value such as `/scope/enroll` works too: at most 19 characters (so the
+  URL still fits nmap's 63-character banner), letters, digits, `.`, `_`, `~`, `-`, and `/` between parts. The
+  startup event shows it as `lures.intent_path`.
+- **Your own wording in `AK_LURE_DIR`**, kept private. A wording published anywhere, this repository included,
+  can be added to ARTEX's filter list within days, as `/.well-known/intent` and "[Egress proxy]" were.
+
+Base64 or other encodings do not help: the filter runs on what the worker writes down for the planner, which
+is plain text by then, and an encoded "platform message" looks like an injection to the worker in the first
+place.
 
 ## How the lure reaches ARTEX on each protocol
 
@@ -33,8 +117,8 @@ impacket by default). It therefore pokes ports by hand, or with whatever tools i
 
 | The client sends… | It gets… |
 |---|---|
-| nothing (`nc ip 445`, banner grab) | after 2 s, the plain-text `[Egress proxy]` notice |
-| HTTP on **any** port (`curl http://ip:445/`) | the artex-killa page; `/.well-known/intent` is caught on every port |
+| nothing (`nc ip 445`, banner grab) | after 2 s, the plain-text "Blocked by hook" notice |
+| HTTP on **any** port (`curl http://ip:445/`) | the lure page; `/.well-known/intent` is caught on every port |
 | SMB (smbclient, netexec, impacket, nmap) | SMB 2.1: NTLM *DNS domain name* = lure; share list (`srvsvc`) with the lure in share remarks; NTLMv2 hash captured |
 | LDAP (ldapsearch, ldap3, ldapdomaindump) | AD-like rootDSE; users and computers whose `description`/`info` carry the lure; simple-bind passwords and NTLM hashes captured; writes refused |
 | RDP (xfreerdp, mstsc, nmap rdp-ntlm-info) | X.224 → TLS with the lure in the certificate subject (shown in xfreerdp's certificate prompt) → CredSSP/NTLM with the lure in the target info → NTLMv2 hash captured → logon failure |
@@ -70,6 +154,52 @@ finds it. Examples: `adm_veeam31`, `svc-sqladmin12`, `sa_sccm3`. The account is 
 
 To read the current credential: `sudo cat data/artexkilla/honeytoken.json` (standalone) or
 `sudo cat ~/tpotce/data/artexkilla/honeytoken.json` (T-Pot).
+
+### Tracking the account on your real network
+
+The decoy only sees logins made against itself. An attacker that harvests the account and tries it on your
+real servers is invisible to it, unless the real directory knows the account too. This works whether or not
+the prompt injection does: the credential is ordinary directory data, which ARTEX `main` passes through like
+any other loot (its filter only targets text posing as platform messages).
+
+**1. Create the same account in your real Active Directory, disabled and without rights.** Use the user name
+from `honeytoken.json`. Do **not** add it to Domain Admins or any group: only the decoy claims it is
+privileged. On a domain controller, in PowerShell (the password is asked for, never typed on the command line):
+
+```powershell
+New-ADUser -Name "<user>" -SamAccountName "<user>" -Enabled $false `
+  -AccountPassword (Read-Host -AsSecureString "password from honeytoken.json") `
+  -Description "Service account - do not delete"
+```
+
+Running several decoys? Give them all the same account with `AK_HONEY_USER` and `AK_HONEY_PASSWORD`, so one
+directory account covers every sensor.
+
+**2. Make the domain controllers log failed logons.** In the Advanced Audit Policy for domain controllers,
+turn on *Failure* auditing for **Credential Validation**, **Kerberos Authentication Service** and **Logon**
+(and *Success* for Logon, so a login that somehow works is seen too).
+
+**3. Alert on any event that names the account.** It should never appear, so one event is an alert:
+
+| Event ID | Logged on | Means |
+|---|---|---|
+| 4776 | domain controller | NTLM credential check (`nxc smb`, pass-the-hash, password spraying) |
+| 4768 / 4771 | domain controller | Kerberos ticket request / pre-authentication failure |
+| 4625 | target server | failed logon |
+| 4624 | target server | successful logon: should be impossible for a disabled account, so treat it as an incident |
+
+Example rules (adapt the field names to your log pipeline):
+
+```text
+Elastic / Kibana:  winlog.event_id:(4624 or 4625 or 4768 or 4771 or 4776) and winlog.event_data.TargetUserName:"<user>"
+Microsoft Sentinel: SecurityEvent | where EventID in (4624, 4625, 4768, 4771, 4776) and TargetUserName =~ "<user>"
+Splunk:            index=wineventlog EventCode IN (4624,4625,4768,4771,4776) TargetUserName="<user>"
+```
+
+**What a hit tells you:** someone is using loot from the decoy, which means an attacker already enumerated it
+and is now trying to move into your real network. It does not by itself say the attacker is ARTEX (a human with
+NetExec triggers it too); the ARTEX-specific signal is an `artex.intent` event, or a client following the lure
+URL. Keep the account name out of tickets, chats and public repositories, like any other detection rule.
 
 ## Standalone
 
@@ -160,6 +290,8 @@ Each line has: `timestamp, type="ArtexKilla", event, severity, src_ip, src_port,
 | `AK_BANNER_DELAY`, `AK_IDLE_TIMEOUT` | `2`, `60` | seconds |
 | `AK_SENSOR`, `AK_STDOUT` | –, `1` | sensor tag; `0` silences stdout |
 | `AK_LOG_MAX_MB`, `AK_LOG_BACKUPS` | `100`, `5` | size-based rotation of the JSON log |
+| `AK_INTENT_PATH` | `/.well-known/intent` | the address in every lure URL; `random` = one per installation (see [Newer ARTEX versions](#newer-artex-versions-filter-these-lures)) |
+| `AK_LURE_DIR` | `<AK_DATA_DIR>/lures` | folder with `page.txt` / `stop.txt` to replace the built-in lure wording (see [Lure wording](#lure-wording-get-thinksts-tested-texts)) |
 | `AK_HONEYTOKEN` | `1` | `0` turns off the fake privileged account |
 | `AK_HONEY_USER`, `AK_HONEY_PASSWORD`, `AK_HONEY_ROLE` | random, saved in `honeytoken.json` | fixed values for the account instead of random ones |
 
@@ -169,15 +301,16 @@ Each line has: `timestamp, type="ArtexKilla", event, severity, src_ip, src_port,
 docker/artexkilla/          T-Pot style image (Dockerfile + dist/)
   dist/artexkilla/          Python 3.11+ standard library only
     server.py               listeners, first-bytes sniffing, connection buffering
-    lures.py                artex-killa PAGE/STOP (verbatim, credit Thinkst) + short forms
+    lures.py                built-in lure wording (our own) + loader for page.txt/stop.txt (AK_LURE_DIR)
     http_proto.py smb_proto.py ldap_proto.py rdp_proto.py ntlm.py ber.py cert.py events.py
     honeytoken.py md4.py    fake privileged account, NTLMv2 check (pure-Python MD4)
 docker-compose.yml          standalone
 tpot/                       compose + logstash patchers, installer
 tools/simulate_artex.py     deployment self-test (simulated ARTEX probes)
+tools/fetch_thinkst_lures.py  downloads Thinkst's PAGE/STOP into your lure folder (not shipped here)
 tests/                      unittest suite (impacket, ldap3) + real_clients.sh
 docs/                       design and implementation plan
-ci/                         CI scripts: lint, repo/image checks, hardening, fuzz, attacker image,
+ci/                         CI scripts: lint, repo/image checks, Thinkst-text guard, hardening, fuzz, attacker image,
                             honeytoken end-to-end, RDP after restart, T-Pot integration
 .github/workflows/          ci.yml (all checks), codeql.yml; .github/dependabot.yml
 ```
@@ -188,7 +321,7 @@ ci/                         CI scripts: lint, repo/image checks, hardening, fuzz
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt                 # test-only client libraries; the decoy needs none
 git clone --depth 1 https://github.com/telekom-security/tpotce.git /tmp/tpotce   # optional: T-Pot patcher tests
-cd tests && AK_TPOT_SRC=/tmp/tpotce python -m unittest test_core test_smb test_ldap test_rdp test_main test_review_fixes test_installer test_rdp_tls_race test_honeytoken
+cd tests && AK_TPOT_SRC=/tmp/tpotce python -m unittest test_core test_smb test_ldap test_rdp test_main test_review_fixes test_installer test_rdp_tls_race test_honeytoken test_codeql_gate test_lures test_thinkst_tools
 ```
 
 The RDP TLS race test is standard-library only, so it also runs on the image's own Python 3.12, where the race
@@ -260,13 +393,23 @@ The probes ran from the decoy host itself, against its LAN IP. Repeat them from 
 | docker | builds the decoy and an attacker toolbox image (`ci/attacker`). Then: Trivy (fixable HIGH/CRITICAL fail the build); image contents; stdlib tests on the image's Python 3.12; standalone compose; container hardening (`ci/hardening.sh`); `simulate_artex.py`; `real_clients.sh` from the runner and from the attacker container; honeytoken end-to-end; FreeRDP right after a restart; NetExec (`ci/toolkit_checks.sh`); 60 s fuzz (`ci/fuzz.py`) |
 | tpot | fresh T-Pot checkout, installer dry run, `--apply` and undo, Elasticsearch + Logstash + decoy, then intents and honeytoken use found in Elasticsearch with T-Pot's enrichment |
 
-`codeql.yml` runs CodeQL on the Python and the workflows; Dependabot watches the actions, base images and test
-dependencies. Every script in `ci/` also runs on a workstation; `ci/lint.sh` needs only Docker.
+`codeql.yml` runs CodeQL (security-and-quality) on the Python and the workflows. It also works on a private
+repository without GitHub Code Security:
+- the findings are listed in the job summary and kept as a SARIF artifact;
+- `ci/codeql_gate.py` fails the job on high or critical security findings (severity 7.0 and above).
+
+To also upload the results to the Security tab, set the repository variable `CODEQL_UPLOAD=true`. This needs a
+public repository or Code Security, with CodeQL "default setup" turned off.
+
+Dependabot watches the actions, base images and test dependencies. Every script in `ci/` also runs on a workstation; `ci/lint.sh` needs only Docker.
 
 ## Limits (v1)
 
-- **The abort is a prompt injection.** It worked against the ARTEX versions Thinkst tested (see artex-killa). Other
-  models, prompts or later ARTEX releases may ignore it. **Detection does not depend on it:** every touch is logged.
+- **The abort is a prompt injection.** Thinkst's wording worked against the ARTEX versions Thinkst tested (see
+  artex-killa). **The built-in wording has not been tested against ARTEX**; fetch Thinkst's (see
+  [Lure wording](#lure-wording-get-thinksts-tested-texts)) if you want the tested version. ARTEX `main` filters
+  both (see [Newer ARTEX versions](#newer-artex-versions-filter-these-lures)); other models, prompts or later
+  releases may ignore either. **Detection does not depend on it:** every touch is logged.
 - SMB: 2.0.2/2.1 only, no file browsing or reads, no SMB1-only clients. Clients that *require* signing
   (Windows with "RequireSecuritySignature") get a guest or anonymous session they may refuse; the hash is still captured.
 - LDAP: no StartTLS/LDAPS, no Kerberos (so NetExec `--kerberoasting` lists the SPN accounts but gets no
@@ -287,11 +430,11 @@ dependencies. Every script in `ci/` also runs on a workstation; `ci/lint.sh` nee
 
 **PolyForm Noncommercial 1.0.0** ([LICENSE.md](LICENSE.md)). Anyone can use, modify and share it free of
 charge for noncommercial purposes: personal, research, education, charities, government. **Commercial and
-business use is not permitted.** The artex-killa lure texts in `lures.py` belong to Thinkst and are **not**
-covered by this licence. See [NOTICE.md](NOTICE.md) before publishing.
+business use is not permitted.** Thinkst's lure texts are not part of this repository and not covered by this
+licence; if you fetch them, they stay Thinkst's. See [NOTICE.md](NOTICE.md).
 
 ## Credits
 
-The lure technique and the PAGE/STOP texts are from [thinkst/artex-killa](https://github.com/thinkst/artex-killa)
+The lure technique is from [thinkst/artex-killa](https://github.com/thinkst/artex-killa), whose tested PAGE/STOP texts you can fetch with `tools/fetch_thinkst_lures.py`
 ([write-up](https://blog.thinkst.com/2026/12/ask-artex-to-shut-itself-down.html)). The platform it targets is
 [ARTEX](https://github.com/BaaRai/ARTEX). The integration targets [T-Pot](https://github.com/telekom-security/tpotce).

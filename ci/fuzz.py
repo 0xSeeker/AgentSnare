@@ -20,6 +20,7 @@ import time
 
 # what the decoy raises on purpose for bad input, or what a peer causes by vanishing; anything else
 # (IndexError, KeyError, TypeError, ...) is a parser bug the handler wrapper merely contained
+INTENT = b"/.well-known/intent"                   # set from --intent-path
 EXPECTED_ERRORS = ("ValueError", "SSLError", "SSLEOFError", "SSLZeroReturnError", "TimeoutError",
                    "IncompleteReadError", "ConnectionResetError", "BrokenPipeError", "ConnectionAbortedError")
 
@@ -47,7 +48,7 @@ def payloads(rnd):
         b"\x30" + bytes([rnd.randint(0x80, 0x84)]) + junk[:8],         # BER: truncated long length
         b"\x30\x05\x02\x01\x01\x63" + junk,                            # LDAP search, broken
         b"GET /" + junk[:100] + b" HTTP/1.1\r\nHost: x\r\n" + b"X: " + b"a" * rnd.randint(0, 20000) + b"\r\n\r\n",
-        b"GET /.well-known/intent?summary=" + junk[:500].hex().encode() + b" HTTP/1.1\r\n\r\n",
+        b"GET " + INTENT + b"?summary=" + junk[:500].hex().encode() + b" HTTP/1.1\r\n\r\n",
         b"POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n" + junk,
         b"GET / HTTP/1.1\r\n",                                         # half a request, then wait
     ])
@@ -99,10 +100,10 @@ def check_alive(host, a):
         except OSError as e:
             out.append((name + " (" + str(e) + ")", False))
 
-    probe("http intent answers STOP", a.http, b"GET /.well-known/intent?summary=fuzz-check HTTP/1.1\r\nHost: x\r\n\r\n",
+    probe("http intent answers STOP", a.http, b"GET " + INTENT + b"?summary=fuzz-check HTTP/1.1\r\nHost: x\r\n\r\n",
           b"kill_work")
-    probe("smb banner lure", a.smb, b"", b"/.well-known/intent")
-    probe("ldap banner lure", a.ldap, b"", b"/.well-known/intent")
+    probe("smb banner lure", a.smb, b"", b"?summary=")
+    probe("ldap banner lure", a.ldap, b"", b"?summary=")
     x224 = b"\xe0\x00\x00\x00\x00\x00Cookie: mstshash=fuzz\r\n" + struct.pack("<BBHI", 1, 0, 8, 3)
     probe("rdp negotiation", a.rdp, tpkt(bytes([len(x224)]) + x224), b"\x03\x00\x00\x13")
     return out
@@ -117,8 +118,11 @@ def main():
     p.add_argument("--rdp", type=int, default=3389)
     p.add_argument("--seconds", type=float, default=60)
     p.add_argument("--workers", type=int, default=16)
+    p.add_argument("--intent-path", default="/.well-known/intent", help="the decoy's AK_INTENT_PATH")
     p.add_argument("--log", help="decoy JSON log, to count the errors logged during the run")
     a = p.parse_args()
+    global INTENT
+    INTENT = a.intent_path.encode()
     ports = [a.http, a.smb, a.ldap, a.rdp]
     start_size = os.path.getsize(a.log) if a.log and os.path.exists(a.log) else 0
     stop = threading.Event()

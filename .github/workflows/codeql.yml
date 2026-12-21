@@ -1,22 +1,31 @@
 name: codeql
 
+# Works on private repositories without GitHub Code Security: the results are not uploaded to code
+# scanning by default. ci/codeql_gate.py lists them in the job summary and fails the job on high or
+# critical security findings; the SARIF files are kept as a build artifact.
+# When code scanning is available (public repository, or Code Security enabled), set the repository
+# variable CODEQL_UPLOAD to "true" to also upload them to the Security tab. Then leave CodeQL "default
+# setup" off in Settings > Code security: GitHub rejects uploads from a workflow while it is on.
+
 on:
   push:
     branches: [main]
   pull_request:
   schedule:
     - cron: "41 4 * * 3"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   analyze:
-    name: CodeQL (Python, Actions)
+    name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      security-events: write
+      actions: read            # needed on private repositories (the CodeQL action reads the workflow run)
+      security-events: write   # only used when CODEQL_UPLOAD is "true"
     strategy:
       fail-fast: false
       matrix:
@@ -26,7 +35,19 @@ jobs:
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
+          build-mode: none
           queries: security-and-quality
       - uses: github/codeql-action/analyze@v4
         with:
           category: /language:${{ matrix.language }}
+          output: sarif-results
+          upload: ${{ vars.CODEQL_UPLOAD == 'true' && 'always' || 'never' }}
+      - name: Findings (job summary); fail on high or critical security findings
+        run: python3 ci/codeql_gate.py sarif-results --min-severity 7.0
+      - name: Keep the SARIF results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: codeql-${{ matrix.language }}-sarif
+          path: sarif-results
+          if-no-files-found: warn

@@ -51,7 +51,7 @@ class InstallerApply(unittest.TestCase):
             p = os.path.join(self.bin, name)
             with open(p, "w") as f:
                 f.write(body)
-            os.chmod(p, 0o755)
+            os.chmod(p, 0o700)
 
     def apply(self):
         env = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"])

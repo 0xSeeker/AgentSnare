@@ -20,9 +20,13 @@ def message(mid, op, controls=b""):
 
 
 def domain_sid(org, tok=None):
-    """S-1-5-21-a-b-c. Seeded by the honeytoken (random per deployment, saved in the data dir) so it is stable
-    across restarts but differs between sensors; without a honeytoken, by the fake AD identity."""
-    seed = "%s|%s|%s" % (tok.user, tok.password, tok.created) if tok else "%s|%s" % (org["dns_domain"], org["hostname"])
+    """S-1-5-21-a-b-c, stable across restarts. Seeded by the honeytoken's random sid_seed (saved with it in the
+    data dir, so it differs between sensors); a token saved before that seed existed, or set with AK_HONEY_*,
+    falls back to its user, role and creation time; no honeytoken: the fake AD identity. Never the password."""
+    if tok:
+        seed = tok.sid_seed or "%s|%s|%s" % (tok.user, tok.role, tok.created)
+    else:
+        seed = "%s|%s" % (org["dns_domain"], org["hostname"])
     h = hashlib.sha256(("artexkilla-domain-sid|" + seed).encode()).digest()
     return "S-1-5-21-" + "-".join(str(int.from_bytes(h[i:i + 4], "little")) for i in (0, 4, 8))
 
@@ -380,7 +384,7 @@ def search(c, mid, op, controls):
             vs = b"".join(ber.octets(v if isinstance(v, bytes) else lures.ascii_safe(v).encode("ascii")) for v in vals)
             attrs += ber.seq(ber.octets(k.encode()), ber.enc(0x31, vs))
             texts = [v for v in vals if isinstance(v, str)]
-            lure_delivered = lure_delivered or any(lures.INTENT_PATH in v for v in texts)
+            lure_delivered = lure_delivered or any(lures.intent_path() in v for v in texts)
             token_served = token_served or bool(tok and any(tok.password in v for v in texts))
         out.append(message(mid, ber.enc(0x64, ber.octets(dn.encode()) + ber.seq(attrs))))
     resp_controls = b""

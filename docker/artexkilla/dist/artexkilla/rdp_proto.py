@@ -89,7 +89,7 @@ async def handle(c):
     # with no await that can yield in between: a client sends its ClientHello the moment it reads the
     # confirm, and on Python <= 3.12 bytes that reach the plain stream reader first are never seen by
     # TLS, so the handshake hangs (seen live with FreeRDP right after a start).
-    crt, key = await asyncio.to_thread(cert.ensure, c.ctx.data_dir + "/cert", fqdn, "Harbor Supply", lures.short(host))
+    crt, key = await asyncio.to_thread(cert.ensure, c.ctx.data_dir + "/cert", fqdn, "Harbor Facilities", lures.short(host))
     sctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     sctx.minimum_version = ssl.TLSVersion.TLSv1
     sctx.set_ciphers("DEFAULT:@SECLEVEL=0")
