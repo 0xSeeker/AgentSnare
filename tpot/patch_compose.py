@@ -84,7 +84,7 @@ def patch(text):
         nets = lines.index("networks:")
         svcs = lines.index("services:")
     except ValueError:
-        raise ValueError("no top-level 'networks:' / 'services:' - not a T-Pot compose file")
+        raise ValueError("no top-level 'networks:' / 'services:' - not a T-Pot compose file") from None
     b = blocks(lines, svcs)
     if "logstash" not in b:
         raise ValueError("no logstash service - use the standalone docker-compose.yml instead")

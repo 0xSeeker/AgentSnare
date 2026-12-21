@@ -52,6 +52,11 @@ honeypot inside T-Pot (telekom-security/tpotce) with alerts in Kibana.
   follows the write with no yielding await, so a ClientHello sent right after the
   confirm is never left in the plain-text stream buffer (hang on Python 3.12).
 
+- Honeytoken (added after 0.1.0): one random privileged service account per deployment, saved in the data dir
+  so the same credential is served on every request and restart. It leaks via an LDAP description and an SMB
+  share remark. Any logon with it (SMB/LDAP/RDP) is `honeytoken.used`; NTLMv2 is verified against its NT hash.
+  The password is never logged.
+
 ## Non-goals (v1)
 SMB file browsing / reads, Kerberos, LDAPS/StartTLS, real RDP graphics,
 SMB3 signing/encryption.

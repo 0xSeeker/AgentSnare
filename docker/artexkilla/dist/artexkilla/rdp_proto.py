@@ -3,7 +3,7 @@
 target info, NTLMv2 hash captured) -> logon failure. No graphics session is ever offered."""
 import asyncio, ssl, struct
 
-from . import ber, cert, lures, ntlm
+from . import ber, cert, honeytoken, lures, ntlm
 
 PROTO_NAMES = {1: "SSL", 2: "HYBRID", 4: "RDSTLS", 8: "HYBRID_EX", 0x10: "RDSAAD"}
 STATUS_LOGON_FAILURE = 0xC000006D
@@ -112,5 +112,7 @@ async def handle(c):
     _, tok3 = parse_ts(await read_tlv(c))
     t3 = ntlm.find(tok3 or b"")
     if ntlm.msg_type(t3) == 3:
-        c.emit("rdp.auth", **ntlm.parse_auth(t3, server_chal))
+        info = ntlm.parse_auth(t3, server_chal)
+        c.emit("rdp.auth", **info)
+        honeytoken.note_ntlm(c, t3, server_chal, info)
     await c.send(ts_request(ver, error=STATUS_LOGON_FAILURE))

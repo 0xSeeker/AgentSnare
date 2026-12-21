@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 import os, socket, sys, unittest
 from helpers import Running, recv_all, ROOT
 from artexkilla import __main__ as main

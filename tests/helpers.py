@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Test harness: runs artexkilla listeners in a background asyncio loop."""
 import asyncio, json, os, socket, sys, tempfile, threading, time
 
@@ -7,7 +8,7 @@ ORACLES = os.environ.get("AK_ORACLES")          # dir holding impacket / ldap3 (
 if ORACLES:
     sys.path.insert(0, ORACLES)
 
-from artexkilla import events, server            # noqa: E402
+from artexkilla import events, honeytoken, server  # noqa: E402
 
 PUBLIC = "decoy.test:8080"
 
@@ -15,12 +16,14 @@ PUBLIC = "decoy.test:8080"
 class Running:
     """Start listeners for the given protocols on ephemeral localhost ports."""
 
-    def __init__(self, protocols=("http", "smb", "ldap", "rdp"), public_host=PUBLIC, banner_delay=0.5, webhook=None):
-        self.tmp = tempfile.mkdtemp(prefix="ak-test-")
+    def __init__(self, protocols=("http", "smb", "ldap", "rdp"), public_host=PUBLIC, banner_delay=0.5, webhook=None,
+                 data_dir=None, env=None):
+        self.tmp = data_dir or tempfile.mkdtemp(prefix="ak-test-")
         self.log_path = os.path.join(self.tmp, "artexkilla.json")
         self.logger = events.Logger(self.log_path, webhook=webhook, stdout=False)
         self.ctx = server.Context(logger=self.logger, public_host=public_host, http_port=8080,
                                   banner_delay=banner_delay, idle_timeout=5, data_dir=self.tmp)
+        self.ctx.honeytoken = honeytoken.load_or_create(self.tmp, env or {})
         self.loop = asyncio.new_event_loop()
         self.ports = {}
         ready = threading.Event()

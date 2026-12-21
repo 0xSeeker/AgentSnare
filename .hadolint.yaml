@@ -1,0 +1,4 @@
+# hadolint: the decoy pins its base image tag; apt/apk package versions are left to the base image
+ignored:
+  - DL3008
+  - DL3018

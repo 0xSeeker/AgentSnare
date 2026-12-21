@@ -121,6 +121,8 @@ looks at what the client actually sends. This gives three things for free:
 | `rdp_proto.py` | RDP front door: protocol negotiation, TLS, CredSSP/NTLM, then "logon failure" |
 | `ber.py` | Tiny ASN.1/BER encoder and decoder used by LDAP, SPNEGO and CredSSP |
 | `cert.py` | Generates the RDP TLS certificate (lure in its subject), regenerated if the lure address changes |
+| `honeytoken.py` | Creates, saves and recognises the fake privileged account; checks NTLMv2 and clear-text logins against it |
+| `md4.py` | MD4 in pure Python (for the NT hash; `hashlib` lacks it under OpenSSL 3) |
 | `__main__.py` | Reads `AK_*` environment variables, starts everything, warns about bad configuration |
 
 Everything uses the **Python standard library only**: no dependencies to install, and the code is small
@@ -190,6 +192,28 @@ The decoy poses as the domain controller of `harbor.local` (configurable):
 - **Logins are captured:** simple-bind passwords in clear text, NTLM binds as hashes. SASL/NTLM binds are refused
   *after* capture, and the lure is placed in the error message.
 - **Write operations** (add, modify, delete) are refused with "insufficient access rights".
+
+### 5.5 The honeytoken (a planted admin password)
+
+An intruder who finds a domain admin's password in a user description will try it. The decoy uses that instinct:
+
+1. **Plant.** On first start it creates one fake service account, for example `adm_veeam31` with role "Veeam
+   backup service". The account is in Domain Admins, has `adminCount=1` and an SPN, and its description reads
+   `Veeam backup service - pwd: <password> (do not change, used by scheduled jobs)`. The SMB share list also
+   has a `Deploy` share whose remark gives the same account and password.
+2. **Random, then fixed.** The name, role, digits and password are random, so they differ between sensors and
+   can't go on a blocklist. They are saved in `honeytoken.json` (mode 0600, in the data volume), so every
+   request and every restart shows exactly the same credential, as a real leaked password would.
+3. **Trip.** Nobody legitimate ever uses this account. Any login with it raises `honeytoken.used` (critical),
+   whichever service is used:
+   - SMB login;
+   - LDAP simple bind (any name form);
+   - LDAP NTLM bind;
+   - RDP NLA.
+
+   For NTLM the decoy recomputes the NTLMv2 proof from the stored password, using its own MD4 because
+   OpenSSL 3 dropped it. So `password_match:true` proves the attacker read the password *from this decoy*.
+4. **Quiet.** The password never goes into the log; reading the leak is logged as `honeytoken.served` (medium).
 
 ### 5.4 RDP (port 3389)
 
@@ -324,6 +348,20 @@ The installer is safe to try:
    This found two bugs, each fixed with a test that failed first: an RDP TLS race that made FreeRDP hang right
    after the decoy started, and the installer loosening the compose file's permissions.
    Final result: **56/56 tests passing**.
+7. **CI hardening and the honeytoken:** see the README's CI table. This round added:
+   - linters and secret/vulnerability scans;
+   - a hardening check;
+   - an attacker container;
+   - a fuzz run, which found one LDAP crash (fixed with a test first);
+   - a T-Pot integration job;
+   - the honeytoken, with 19 unit tests.
+
+   On the live T-Pot, `ci/honeytoken_e2e.sh` read the same credential 5 times each from LDAP and SMB, and again
+   after a restart. Logging in with it over SMB, LDAP and FreeRDP raised `honeytoken.used` with
+   `password_match:true`. Kibana showed `honeytoken.served` and `honeytoken.used`.
+
+   Result: **77/77 tests passing**. Running NetExec then found the LDAP gaps listed in the CHANGELOG, each fixed with a
+   test that failed first: **87/87** on Python 3.11, 3.12, 3.13 and 3.14.
 
 ---
 
@@ -334,7 +372,7 @@ The installer is safe to try:
 - **The stop is a prompt injection.** Thinkst tested it against several ARTEX versions with one LLM. Other
   models or future ARTEX releases may resist it. Detection still works regardless.
 - **Tested from the decoy host itself:** the live tests targeted the host's LAN IP from the same machine.
-  Repeat them from another machine, and with netexec, before relying on it.
+  Repeat them from another machine before relying on it.
 - **Protocol coverage:** SMB is 2.0.2/2.1 only (no SMB1-only clients, no file browsing). LDAP has no TLS. RDP
   never offers a desktop.
 
@@ -350,7 +388,12 @@ The installer is safe to try:
 **Suggested next steps:**
 
 1. Run `tools/simulate_artex.py` and `tests/real_clients.sh` from another machine on the network.
-2. Point netexec at the decoy (not tried yet; smbclient, ldapsearch, nmap and FreeRDP were).
+2. NetExec was run against both deployments (`ci/toolkit_checks.sh`):
+   - SMB `--shares` and anonymous or simple-bind LDAP `--users` show the lure and the honeytoken;
+   - `--groups`, `--admin-count`, `--get-sid`, `--asreproast` and `--password-not-required` run cleanly;
+   - logging in with the honeytoken over SMB, LDAP or RDP raises `honeytoken.used`.
+
+   Its default LDAP (NTLM) login is refused; see the README's limits.
 3. Leave it running inside T-Pot for a while and watch the Kibana queries from the README.
 4. Ideally, run a real ARTEX task against it and watch for the `artex.intent` alert.
 

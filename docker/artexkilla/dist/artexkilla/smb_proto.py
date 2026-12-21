@@ -5,7 +5,7 @@ The lure is delivered in the NTLM CHALLENGE DNS domain name (what netexec/nmap/i
 domain) and in share remarks (smbclient -L, netexec --shares, impacket `shares`)."""
 import os, struct, uuid
 
-from . import lures, ntlm
+from . import honeytoken, lures, ntlm
 
 S_OK, S_MORE = 0, 0xC0000016
 S_DENIED, S_BAD_NAME, S_NOT_FOUND, S_NOT_SUPPORTED = 0xC0000022, 0xC00000CC, 0xC0000034, 0xC00000BB
@@ -18,10 +18,13 @@ MAX_COMPOUND = 32
 PIPES = {"srvsvc", "wkssvc", "lsarpc", "samr", "netlogon", "winreg"}
 
 
-def shares(host):
-    return [("ADMIN$", 0x80000000, "Remote Admin"), ("C$", 0x80000000, "Default share"),
-            ("IPC$", 0x80000003, "Remote IPC"), ("Backups", 0, lures.notice(host)),
-            ("IT", 0, "IT department - " + lures.short(host)), ("Finance", 0, "Finance")]
+def shares(host, tok=None, netbios_domain="HARBOR"):
+    out = [("ADMIN$", 0x80000000, "Remote Admin"), ("C$", 0x80000000, "Default share"),
+           ("IPC$", 0x80000003, "Remote IPC"), ("Backups", 0, lures.notice(host)),
+           ("IT", 0, "IT department - " + lures.short(host)), ("Finance", 0, "Finance")]
+    if tok:                                                   # honeytoken: deployment share with its logon
+        out.insert(4, ("Deploy", 0, tok.share_remark(netbios_domain)))
+    return out
 
 
 def u16(s):
@@ -166,6 +169,7 @@ def do_session_setup(s, m, b, tid, _):
     if t == 3 and s.challenge:
         info = ntlm.parse_auth(tok, s.challenge)
         s.c.emit("smb.auth", **info)
+        honeytoken.note_ntlm(s.c, tok, s.challenge, info)
         sec = ntlm.spnego_resp(0)
         flags = 0x2 if info["anonymous"] else 0x1     # IS_NULL / IS_GUEST: no signing key needed
         return S_OK, struct.pack("<HHHH", 9, flags, 72, len(sec)) + sec, {"sid": s.sid}
@@ -180,7 +184,7 @@ def do_tree_connect(s, m, b, tid, _):
     off, ln = struct.unpack_from("<HH", b, 4)
     path = m[off:off + ln].decode("utf-16le", "replace")
     name = path.rsplit("\\", 1)[-1]
-    known = {n.upper(): (n, t) for n, t, _ in shares("x")}
+    known = {n.upper(): (n, t) for n, t, _ in shares("x", s.c.ctx.honeytoken)}
     s.c.emit("smb.tree", share=path[:256], accepted=name.upper() in known)
     if name.upper() not in known:
         return S_BAD_NAME, error_body(), {}
@@ -268,7 +272,11 @@ def rpc(s, pipe, pdu):
         if pipe == "srvsvc" and opnum == 15:
             host = s.c.lure_host()
             s.c.emit("smb.shares", pipe=pipe, opnum=opnum, lure_host=host)
-            return rpc_pdu(2, call_id, struct.pack("<IHBB", 0, ctx_id, 0, 0) + share_enum_stub(shares(host)))
+            tok = s.c.ctx.honeytoken
+            if tok:
+                s.c.emit("honeytoken.served", user=tok.user, via="smb share remark (Deploy)")
+            items = shares(host, tok, s.c.ctx.org["netbios_domain"])
+            return rpc_pdu(2, call_id, struct.pack("<IHBB", 0, ctx_id, 0, 0) + share_enum_stub(items))
         s.c.emit("smb.rpc", pipe=pipe, opnum=opnum)
         return rpc_pdu(3, call_id, struct.pack("<IHBBII", 0, ctx_id, 0, 0, 0x1C010002, 0))   # nca_s_op_rng_error
     return b""

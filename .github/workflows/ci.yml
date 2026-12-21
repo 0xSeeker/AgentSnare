@@ -3,18 +3,45 @@ name: ci
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "17 3 * * 1"        # weekly, against the latest T-Pot: its compose file is patched as text
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  lint:
+    name: lint + repository rules
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: ShellCheck, actionlint, hadolint, Ruff
+        run: ci/lint.sh
+      - name: SPDX headers, no private files tracked
+        run: ci/check_repo.sh
+
+  secrets:
+    name: secret scan (gitleaks)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0          # whole history, not just the last commit
+      - name: gitleaks over the full git history
+        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.1 git /repo --no-banner --redact -v
+
   unit:
     name: unit tests (Python ${{ matrix.python }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13"]
+        python: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -22,44 +49,88 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install test oracles
         run: pip install -r requirements-dev.txt
+      - name: Audit test dependencies (pip-audit)
+        if: matrix.python == '3.12'
+        run: pip install pip-audit==2.10.1 && pip-audit -r requirements-dev.txt --progress-spinner off
       - name: Fetch T-Pot reference files (for the patcher tests)
         run: git clone --depth 1 https://github.com/telekom-security/tpotce.git "$RUNNER_TEMP/tpotce"
       - name: Run tests
         working-directory: tests
         env:
           AK_TPOT_SRC: ${{ runner.temp }}/tpotce
-        run: python -m unittest -v test_core test_smb test_ldap test_rdp test_main test_review_fixes test_installer test_rdp_tls_race
-      - name: Shell syntax
-        run: bash -n tpot/install_tpot_addon.sh && bash -n tests/real_clients.sh
+        run: python -m unittest -v test_core test_smb test_ldap test_rdp test_main test_review_fixes test_installer test_rdp_tls_race test_honeytoken
 
   docker:
     name: docker image + real clients
     runs-on: ubuntu-24.04
-    needs: unit
+    needs: [lint, unit]
     steps:
       - uses: actions/checkout@v6
-      - name: Install real clients
+      - name: Host address (what containers and the lure URL use)
+        run: echo "HOST_IP=$(hostname -I | awk '{print $1}')" >> "$GITHUB_ENV"
+      - name: Install real clients on the runner
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends smbclient ldap-utils nmap curl
-      - name: Start standalone decoy (docker compose)
+      - name: Build images (decoy, attacker toolbox)
         run: |
-          printf 'AK_PUBLIC_HOST=127.0.0.1\n' > .env
-          mkdir -p data/artexkilla && sudo chown -R 2000:2000 data/artexkilla
-          docker compose up -d --build
-          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1/ && break; sleep 1; done
-          docker compose ps
+          docker build -t artexkilla:local docker/artexkilla
+          docker build -t artex-attacker:ci ci/attacker
+      - name: Vulnerability scan of the decoy image (Trivy, fixable HIGH/CRITICAL)
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0
+          image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 artexkilla:local
+      - name: Image holds only the decoy package
+        run: ci/check_repo.sh artexkilla:local
       - name: Standard-library tests on the image's own Python
         run: >-
           docker run --rm -v "$PWD:/src:ro" -w /src/tests --entrypoint python3 artexkilla:local
           -m unittest -v test_core test_main test_rdp_tls_race
+      - name: Start standalone decoy (docker compose)
+        run: |
+          printf 'AK_PUBLIC_HOST=%s\nAK_SENSOR=ci\n' "$HOST_IP" > .env
+          mkdir -p data/artexkilla && sudo chown -R 2000:2000 data/artexkilla
+          docker compose up -d
+          for _ in $(seq 1 30); do curl -sf -o /dev/null "http://$HOST_IP/" && break; sleep 1; done
+          docker compose ps
+      - name: Container hardening
+        run: ci/hardening.sh artexkilla
       - name: Simulated ARTEX probe
-        run: python3 tools/simulate_artex.py 127.0.0.1
-      - name: Real clients
-        run: tests/real_clients.sh 127.0.0.1 80 445 389 3389
+        run: python3 tools/simulate_artex.py "$HOST_IP"
+      - name: Real clients on the runner (nmap at -v0)
+        run: tests/real_clients.sh "$HOST_IP" 80 445 389 3389
+      - name: Real clients from a separate container (nmap 7.94, FreeRDP 3; none may be missing)
+        run: ci/attack_from_container.sh "$HOST_IP" 80 445 389 3389
+      - name: Honeytoken (leak on LDAP and SMB, same every time, logons with it detected, survives restart)
+        run: ci/honeytoken_e2e.sh artexkilla "$HOST_IP"
+      - name: FreeRDP right after a decoy restart (RDP TLS race)
+        run: ci/rdp_after_restart.sh artexkilla "$HOST_IP" 3389 3
+      - name: NetExec from the attacker container (SMB shares, LDAP anonymous and simple bind, post-login modules)
+        run: docker run --rm -v "$PWD:/src:ro" -w /src artex-attacker:ci ci/toolkit_checks.sh "$HOST_IP"
+      - name: Fuzz every port for 60 s, then check the decoy still answers
+        run: sudo python3 ci/fuzz.py "$HOST_IP" --seconds 60 --log data/artexkilla/log/artexkilla.json
       - name: Decoy log
         if: always()
         run: |
           docker compose logs --no-color | tail -n 100
-          sudo cat data/artexkilla/log/artexkilla.json | tail -n 50
+          sudo tail -n 50 data/artexkilla/log/artexkilla.json
       - name: Stop
         if: always()
         run: docker compose down
+
+  tpot:
+    name: T-Pot add-on (Elasticsearch, Logstash, decoy)
+    runs-on: ubuntu-24.04
+    needs: [lint, unit]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install real clients on the runner
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends smbclient ldap-utils
+      - name: Latest T-Pot
+        run: git clone --depth 1 https://github.com/telekom-security/tpotce.git "$RUNNER_TEMP/tpotce"
+      - name: Install the add-on, attack, find the events in Elasticsearch, undo
+        run: ci/tpot_integration.sh "$RUNNER_TEMP/tpotce" "$(hostname -I | awk '{print $1}')"
+      - name: Logs
+        if: failure()
+        run: |
+          docker logs --tail 80 logstash
+          docker logs --tail 40 elasticsearch
+          docker logs --tail 40 artexkilla

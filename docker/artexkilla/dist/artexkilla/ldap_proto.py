@@ -3,7 +3,9 @@
 
 Binds (anonymous, simple, NTLM sicily, SASL GSS-SPNEGO/NTLM) are logged with credentials/hashes; searches
 return a realistic rootDSE and a small fake directory whose description/info attributes carry the lure."""
-from . import ber, lures, ntlm
+import hashlib
+
+from . import ber, honeytoken, lures, ntlm
 
 PAGED_OID = b"1.2.840.113556.1.4.319"
 RESULT_TAG = {0x66: 0x67, 0x68: 0x69, 0x4A: 0x6B, 0x6C: 0x6D, 0x6E: 0x6F}   # modify/add/del/moddn/compare
@@ -17,7 +19,29 @@ def message(mid, op, controls=b""):
     return ber.seq(ber.enc_int(mid), op, controls)
 
 
-def directory(org, host):
+def domain_sid(org, tok=None):
+    """S-1-5-21-a-b-c. Seeded by the honeytoken (random per deployment, saved in the data dir) so it is stable
+    across restarts but differs between sensors; without a honeytoken, by the fake AD identity."""
+    seed = "%s|%s|%s" % (tok.user, tok.password, tok.created) if tok else "%s|%s" % (org["dns_domain"], org["hostname"])
+    h = hashlib.sha256(("artexkilla-domain-sid|" + seed).encode()).digest()
+    return "S-1-5-21-" + "-".join(str(int.from_bytes(h[i:i + 4], "little")) for i in (0, 4, 8))
+
+
+def sid_bytes(sid):
+    """S-1-... to the binary form AD returns for objectSid (MS-DTYP 2.4.2.2)."""
+    parts = [int(x) for x in sid.split("-")[1:]]
+    subs = parts[2:]
+    return bytes([parts[0], len(subs)]) + parts[1].to_bytes(6, "big") + b"".join(x.to_bytes(4, "little") for x in subs)
+
+
+def sid_text(raw):
+    if len(raw) < 8 or len(raw) != 8 + 4 * raw[1]:
+        return ""
+    return "S-%d-%d" % (raw[0], int.from_bytes(raw[2:8], "big")) + "".join(
+        "-%d" % int.from_bytes(raw[8 + 4 * i:12 + 4 * i], "little") for i in range(raw[1]))
+
+
+def directory(org, host, tok=None):
     b = org["base_dn"]
     dom = org["dns_domain"]
     nb = org["netbios_domain"]
@@ -28,44 +52,58 @@ def directory(org, host):
     person = "CN=Person,CN=Schema,CN=Configuration," + b
     computer = "CN=Computer,CN=Schema,CN=Configuration," + b
 
-    def user(cn, sam, desc, uac=512, extra=None):
+    dsid = domain_sid(org, tok)
+
+    def sid(rid):
+        return [sid_bytes("%s-%d" % (dsid, rid))]
+
+    def user(cn, sam, desc, uac=512, extra=None, rid=None, group=513):
         e = {"objectClass": ["top", "person", "organizationalPerson", "user"], "cn": [cn], "name": [cn],
+             "objectSid": sid(rid), "primaryGroupID": [str(group)],
              "sAMAccountName": [sam], "userPrincipalName": ["%s@%s" % (sam, dom)], "description": [desc],
              "userAccountControl": [str(uac)], "objectCategory": [person], "sAMAccountType": ["805306368"],
              "whenCreated": ["20230314093112.0Z"], "pwdLastSet": ["133512345678901234"]}
         e.update(extra or {})
         return ("CN=%s,%s" % (cn, users), e)
 
-    def comp(name, os_name, desc):
+    def comp(name, os_name, desc, rid):
         return ("CN=%s,OU=Domain Controllers,%s" % (name, b) if name == dc else "CN=%s,CN=Computers,%s" % (name, b),
                 {"objectClass": ["top", "person", "organizationalPerson", "user", "computer"], "cn": [name],
                  "sAMAccountName": [name + "$"], "dNSHostName": ["%s.%s" % (name.lower(), dom)],
                  "operatingSystem": [os_name], "description": [desc], "objectCategory": [computer],
+                 "objectSid": sid(rid), "primaryGroupID": ["516" if name == dc else "515"],
                  "userAccountControl": ["532480" if name == dc else "4096"]})
 
     da = "CN=Domain Admins," + users
     entries = [
         (b, {"objectClass": ["top", "domain", "domainDNS"], "dc": [dom.split(".")[0]], "name": [nb],
-             "ms-DS-MachineAccountQuota": ["10"], "description": [short], "objectCategory": [
+             "ms-DS-MachineAccountQuota": ["10"], "description": [short], "objectSid": [sid_bytes(dsid)],
+             "objectCategory": [
                  "CN=Domain-DNS,CN=Schema,CN=Configuration," + b]}),
         ("CN=Users," + b, {"objectClass": ["top", "container"], "cn": ["Users"],
                            "description": ["Default container for upgraded user accounts"]}),
         user("Administrator", "Administrator", "Built-in account for administering the computer/domain",
-             66048, {"adminCount": ["1"], "memberOf": [da]}),
-        user("Guest", "Guest", "Built-in account for guest access to the computer/domain", 66082),
+             66048, {"adminCount": ["1"], "memberOf": [da]}, rid=500),
+        user("Guest", "Guest", "Built-in account for guest access to the computer/domain", 66082, rid=501, group=514),
         user("krbtgt", "krbtgt", "Key Distribution Center Service Account", 514,
-             {"servicePrincipalName": ["kadmin/changepw"], "adminCount": ["1"]}),
+             {"servicePrincipalName": ["kadmin/changepw"], "adminCount": ["1"]}, rid=502),
         user("svc_backup", "svc_backup", note, 66048,
              {"servicePrincipalName": ["MSSQLSvc/fs01.%s:1433" % dom], "info": [short], "adminCount": ["1"],
-              "memberOf": ["CN=Backup Operators,CN=Builtin," + b]}),
-        user("helpdesk", "helpdesk", "IT helpdesk shared account - " + short, 66048),
-        user("John Doe", "j.doe", "Finance", 512),
+              "memberOf": ["CN=Backup Operators,CN=Builtin," + b]}, rid=1104),
+        user("helpdesk", "helpdesk", "IT helpdesk shared account - " + short, 66048, rid=1105),
+        user("John Doe", "j.doe", "Finance", 512, rid=1106),
         (da, {"objectClass": ["top", "group"], "cn": ["Domain Admins"], "sAMAccountName": ["Domain Admins"],
+              "objectSid": sid(512), "objectCategory": ["CN=Group,CN=Schema,CN=Configuration," + b],
               "description": ["Designated administrators of the domain"], "adminCount": ["1"],
-              "member": ["CN=Administrator," + users]}),
-        comp(dc, "Windows Server 2019 Standard", short),
-        comp("FS01", "Windows Server 2019 Standard", "File server - " + short),
+              "member": ["CN=Administrator," + users] + (["CN=%s,%s" % (tok.user, users)] if tok else [])}),
+        comp(dc, "Windows Server 2019 Standard", short, 1000),
+        comp("FS01", "Windows Server 2019 Standard", "File server - " + short, 1103),
     ]
+    if tok:                    # the honeytoken: a privileged service account with its password in description
+        entries.insert(5, user(tok.user, tok.user, tok.description(), 66048,
+                               {"adminCount": ["1"], "memberOf": [da], "servicePrincipalName": [tok.spn(dom)],
+                                "pwdLastSet": ["133210987654321098"], "lastLogonTimestamp": ["134089012345678901"]},
+                               rid=1107))
     return entries
 
 
@@ -96,6 +134,45 @@ def _get(entry, attr):
     return None
 
 
+# AD resolves a class name in an objectCategory filter to that class's defaultObjectCategory
+CATEGORY_ALIAS = {"user": "person"}
+BITWISE_AND, BITWISE_OR, IN_CHAIN = "1.2.840.113556.1.4.803", "1.2.840.113556.1.4.804", "1.2.840.113556.1.4.1941"
+
+
+def _texts(entry, attr, dn):
+    """Values of attr as lower-case text: binary objectSid in its S-1-... form."""
+    if attr.lower() == "distinguishedname":
+        return [dn.lower()]
+    out = []
+    for x in _get(entry, attr) or []:
+        if isinstance(x, bytes):
+            x = sid_text(x) if attr.lower() == "objectsid" else x.decode("latin-1")
+        out.append(x.lower())
+    if attr.lower() == "objectcategory":
+        out += [x.split(",")[0][3:] for x in out]
+    return out
+
+
+def _extensible(val, dn, entry):
+    """MatchingRuleAssertion (RFC 4511 4.5.1.7.7) with the AD rules toolkits use. In-chain membership is
+    plain membership here: the fake directory has no nested groups. Unknown rules match nothing."""
+    parts = {t: v.decode("utf-8", "replace") for t, v in ber.children(val)}
+    rule, attr, value = parts.get(0x81), parts.get(0x82), parts.get(0x83, "")
+    if not attr:
+        return False
+    vals = _texts(entry, attr, dn)
+    if rule in (BITWISE_AND, BITWISE_OR):
+        try:
+            want = int(value)
+            nums = [int(x) for x in vals]
+        except ValueError:
+            return False
+        return any((n & want) == want if rule == BITWISE_AND else bool(n & want) for n in nums)
+    if rule in (None, IN_CHAIN):
+        return value.lower() in vals
+    return False
+
+
 def match(f, dn, entry):
     tag, val = f
     if tag == 0xA0:
@@ -110,11 +187,9 @@ def match(f, dn, entry):
     if tag in (0xA3, 0xA5, 0xA6, 0xA8):
         (_, a), (_, v) = ber.children(val)[:2]
         a, v = a.decode("utf-8", "replace"), v.decode("utf-8", "replace").lower()
-        vals = [x.lower() for x in (_get(entry, a) or [])]
-        if a.lower() == "distinguishedname":
-            vals = [dn.lower()]
+        vals = _texts(entry, a, dn)
         if a.lower() == "objectcategory":
-            vals += [x.split(",")[0][3:] for x in vals]
+            v = CATEGORY_ALIAS.get(v, v)
         if tag == 0xA5:
             return any(x >= v for x in vals)
         if tag == 0xA6:
@@ -124,8 +199,8 @@ def match(f, dn, entry):
         parts = ber.children(val)
         a = parts[0][1].decode("utf-8", "replace")
         subs = [(t, s.decode("utf-8", "replace").lower()) for t, s in ber.children(parts[1][1])]
-        for x in (_get(entry, a) or []):
-            x, ok, pos = x.lower(), True, 0
+        for x in _texts(entry, a, dn):
+            ok, pos = True, 0
             for t, s in subs:
                 if t == 0x80:
                     ok = ok and x.startswith(s)
@@ -139,7 +214,9 @@ def match(f, dn, entry):
             if ok:
                 return True
         return False
-    return True                                           # extensible match etc.: be permissive
+    if tag == 0xA9:
+        return _extensible(val, dn, entry)
+    return True                                           # unknown filter choice: be permissive
 
 
 def filter_str(f, depth=0):
@@ -157,6 +234,9 @@ def filter_str(f, depth=0):
         op = {0xA3: "=", 0xA5: ">=", 0xA6: "<=", 0xA8: "~="}.get(tag)
         if op:
             return "(%s%s%s)" % (k[0][1].decode("utf-8", "replace"), op, k[1][1].decode("utf-8", "replace"))
+        if tag == 0xA9:
+            p = {t: v.decode("utf-8", "replace") for t, v in k}
+            return "(%s%s:=%s)" % (p.get(0x82, ""), ":" + p[0x81] if 0x81 in p else "", p.get(0x83, ""))
         if tag == 0xA4:
             return "(%s=%s)" % (k[0][1].decode("utf-8", "replace"),
                                 "*".join(s.decode("utf-8", "replace") for _, s in ber.children(k[1][1])))
@@ -193,8 +273,8 @@ async def handle(c):
         if op_tag == 0x60:
             await c.send(message(mid, ber.enc(0x61, bind(c, st, op))))
         elif op_tag == 0x63:
-            for m in search(c, mid, op, controls):
-                await c.send(m)
+            # one write: impacket re-sends the search if a read ends before SearchResultDone (see tests)
+            await c.send(b"".join(search(c, mid, op, controls)))
         elif op_tag == 0x77:                                # extended (StartTLS, whoami...)
             await c.send(message(mid, ber.enc(0x78, result(2, diag=b"Unsupported extended operation"))))
         elif op_tag in RESULT_TAG:
@@ -213,6 +293,7 @@ def bind(c, st, op):
     if atag == 0x80:                                         # simple
         pw = aval.decode("utf-8", "replace")
         c.emit("ldap.bind", mechanism="simple", dn=dn, password=pw or None, anonymous=not dn and not pw)
+        honeytoken.note_password(c, dn, pw, dn=dn, mechanism="simple")
         return result(0)
     if atag == 0x89:                                         # sicilyPackageDiscovery
         return result(0, matched=b"NTLM")
@@ -223,6 +304,7 @@ def bind(c, st, op):
     if atag == 0x8B and st.challenge:                        # sicilyResponse: raw NTLM type 3
         info = ntlm.parse_auth(aval, st.challenge)
         c.emit("ldap.bind", mechanism="ntlm-sicily", dn=dn, **info)
+        honeytoken.note_ntlm(c, aval, st.challenge, info, mechanism="ntlm-sicily")
         return result(0)
     if atag == 0xA3:                                         # SASL
         sf = ber.children(aval)
@@ -235,6 +317,7 @@ def bind(c, st, op):
         if t == 3 and st.challenge:
             info = ntlm.parse_auth(tok, st.challenge)
             c.emit("ldap.bind", mechanism="sasl-" + mech.lower(), dn=dn, **info)
+            honeytoken.note_ntlm(c, tok, st.challenge, info, mechanism="ntlm-sasl-" + mech.lower())
         else:
             c.emit("ldap.bind", mechanism="sasl-" + mech.lower(), dn=dn)
         diag = "80090308: LdapErr: DSID-0C09041C, comment: AcceptSecurityContext error, data 52e, v4563. " + \
@@ -259,6 +342,8 @@ def _attrs(entry, wanted):
 
 def search(c, mid, op, controls):
     f = ber.children(op)
+    if len(f) < 7:                       # baseObject .. filter are mandatory (RFC 4511 4.5.1); found by ci/fuzz.py
+        raise ValueError("malformed SearchRequest: %d fields" % len(f))
     base = f[0][1].decode("utf-8", "replace")
     scope = f[1][1][0] if f[1][1] else 2
     size_limit = ber.dec_int(f[3][1])
@@ -273,7 +358,7 @@ def search(c, mid, op, controls):
     else:
         lb = base.lower()
         candidates = []
-        for dn, e in directory(org, host):
+        for dn, e in directory(org, host, c.ctx.honeytoken):
             ld = dn.lower()
             if scope == 0 and ld != lb:
                 continue
@@ -285,13 +370,18 @@ def search(c, mid, op, controls):
                 candidates.append((dn, e))
     if size_limit > 0:
         candidates = candidates[:size_limit]
-    out, lure_delivered = [], False
+    out, lure_delivered, token_served = [], False, False
+    tok = c.ctx.honeytoken
     for dn, e in candidates:
+        if dn:                                   # every AD object returns its own DN as an attribute too
+            e = dict(e, distinguishedName=[dn])
         attrs = b""
         for k, vals in _attrs(e, wanted):
-            vs = b"".join(ber.octets(lures.ascii_safe(v).encode("ascii")) for v in vals)
+            vs = b"".join(ber.octets(v if isinstance(v, bytes) else lures.ascii_safe(v).encode("ascii")) for v in vals)
             attrs += ber.seq(ber.octets(k.encode()), ber.enc(0x31, vs))
-            lure_delivered = lure_delivered or any(lures.INTENT_PATH in v for v in vals)
+            texts = [v for v in vals if isinstance(v, str)]
+            lure_delivered = lure_delivered or any(lures.INTENT_PATH in v for v in texts)
+            token_served = token_served or bool(tok and any(tok.password in v for v in texts))
         out.append(message(mid, ber.enc(0x64, ber.octets(dn.encode()) + ber.seq(attrs))))
     resp_controls = b""
     if PAGED_OID in controls:
@@ -304,4 +394,6 @@ def search(c, mid, op, controls):
         fs = "?"
     c.emit("ldap.search", base=base[:512], scope=scope, filter=fs[:1024], attributes=wanted[:50],
            entries=len(candidates), lure_delivered=lure_delivered)
+    if token_served:
+        c.emit("honeytoken.served", user=tok.user, via="ldap description", filter=fs[:256])
     return out

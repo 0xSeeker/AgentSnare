@@ -43,6 +43,34 @@ impacket by default). It therefore pokes ports by hand, or with whatever tools i
 All lures point to **`AK_PUBLIC_HOST`**. That must be the address (and port, if not 80) where ARTEX can reach the
 decoy's HTTP listener, or the abort step cannot happen.
 
+## Honeytoken: a fake privileged account
+
+On first start the decoy invents one service account that looks privileged and is planted where an attacker
+finds it. Examples: `adm_veeam31`, `svc-sqladmin12`, `sa_sccm3`. The account is a member of Domain Admins with
+`adminCount=1`, has an SPN, and its password is in plain text.
+
+- **It is random per deployment**, so a toolkit cannot learn to skip one fixed name or password. The user name
+  prefix, role (Veeam, backup, SQL, SCCM, Exchange…), digits and password are all drawn with `secrets`.
+- **It stays the same afterwards.** The decoy saves it once in `<AK_DATA_DIR>/honeytoken.json` (mode `0600`).
+  Every LDAP search, every share listing and every restart serves that same credential, so two looks never
+  disagree.
+- **Where it leaks:**
+  - LDAP: the user's `description`, such as "Veeam backup service - pwd: … (do not change, used by scheduled jobs)". It
+    shows up for `(adminCount=1)`, `(servicePrincipalName=*)`, `memberOf=Domain Admins`, a name search, and in
+    the Domain Admins group's `member` list.
+  - SMB: the remark of a `Deploy` share in the share list.
+- **What fires the alarm:** any login with that account. That means SMB NTLM, LDAP simple or NTLM bind, or RDP
+  CredSSP, with any name form (`user`, `DOMAIN\user`, `user@domain`, its DN). The event is `honeytoken.used`
+  (critical). It carries `password_match`, which is checked against the account's NT hash, so a wrong
+  password still fires but shows `false`. NTLMv1 shows `null`.
+- **Keeping the secret:** the password is never written to the log or to the `startup` event; only the user
+  name, role and file path are. Each leak is logged as `honeytoken.served` (medium) without the password.
+- **Settings:** `AK_HONEYTOKEN=0` turns it off. `AK_HONEY_USER`, `AK_HONEY_PASSWORD` and `AK_HONEY_ROLE` set
+  your own values; use them to reuse one token across sensors.
+
+To read the current credential: `sudo cat data/artexkilla/honeytoken.json` (standalone) or
+`sudo cat ~/tpotce/data/artexkilla/honeytoken.json` (T-Pot).
+
 ## Standalone
 
 ```sh
@@ -100,6 +128,8 @@ Useful queries in Kibana (Discover, index `logstash-*`):
 - `type:"ArtexKilla" and event:"artex.intent"`: ARTEX orders that were captured, i.e. the agent was talked into stopping
 - `type:"ArtexKilla" and severity:("high" or "critical")`: credentials and hashes, plus intents
 - `type:"ArtexKilla" and event:"lure.banner"`: hand-made probes (`nc`, scripts)
+- `type:"ArtexKilla" and event:"honeytoken.used"`: someone tried the planted admin account (`password_match:true`
+  = they got the password from the decoy)
 
 On a sensor, events reach the hive through the patched `http_output.conf`.
 
@@ -110,6 +140,8 @@ Each line has: `timestamp, type="ArtexKilla", event, severity, src_ip, src_port,
 | event | severity | extra fields |
 |---|---|---|
 | `artex.intent` | critical | `intent` (the ARTEX worker's orders), `user_agent` |
+| `honeytoken.used` | critical | `user, password_match` (never the password); `protocol` says smb/ldap/rdp; NTLM adds `domain, ntlm_version`, LDAP `mechanism, dn` |
+| `honeytoken.served` | medium | `user, via` (where it leaked), LDAP `filter` |
 | `smb.auth` / `rdp.auth` / `ldap.bind` | high | `user, domain, workstation, anonymous, ntlm_version, hashcat` (`mechanism, dn, password` for LDAP) |
 | `smb.shares`, `ldap.search`, `lure.banner`, `rdp.connect` | medium | share-enum pipe, LDAP `base/filter/attributes/lure_delivered`, `reason`, RDP `cookie_user/requested` |
 | `connect`, `http.request`, `smb.negotiate`, `smb.tree`, `startup`, `error` | info | |
@@ -128,6 +160,8 @@ Each line has: `timestamp, type="ArtexKilla", event, severity, src_ip, src_port,
 | `AK_BANNER_DELAY`, `AK_IDLE_TIMEOUT` | `2`, `60` | seconds |
 | `AK_SENSOR`, `AK_STDOUT` | –, `1` | sensor tag; `0` silences stdout |
 | `AK_LOG_MAX_MB`, `AK_LOG_BACKUPS` | `100`, `5` | size-based rotation of the JSON log |
+| `AK_HONEYTOKEN` | `1` | `0` turns off the fake privileged account |
+| `AK_HONEY_USER`, `AK_HONEY_PASSWORD`, `AK_HONEY_ROLE` | random, saved in `honeytoken.json` | fixed values for the account instead of random ones |
 
 ## Layout
 
@@ -137,12 +171,15 @@ docker/artexkilla/          T-Pot style image (Dockerfile + dist/)
     server.py               listeners, first-bytes sniffing, connection buffering
     lures.py                artex-killa PAGE/STOP (verbatim, credit Thinkst) + short forms
     http_proto.py smb_proto.py ldap_proto.py rdp_proto.py ntlm.py ber.py cert.py events.py
+    honeytoken.py md4.py    fake privileged account, NTLMv2 check (pure-Python MD4)
 docker-compose.yml          standalone
 tpot/                       compose + logstash patchers, installer
 tools/simulate_artex.py     deployment self-test (simulated ARTEX probes)
 tests/                      unittest suite (impacket, ldap3) + real_clients.sh
 docs/                       design and implementation plan
-.github/workflows/ci.yml    CI: unit tests, docker build, live checks
+ci/                         CI scripts: lint, repo/image checks, hardening, fuzz, attacker image,
+                            honeytoken end-to-end, RDP after restart, T-Pot integration
+.github/workflows/          ci.yml (all checks), codeql.yml; .github/dependabot.yml
 ```
 
 ## Tests
@@ -151,7 +188,7 @@ docs/                       design and implementation plan
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt                 # test-only client libraries; the decoy needs none
 git clone --depth 1 https://github.com/telekom-security/tpotce.git /tmp/tpotce   # optional: T-Pot patcher tests
-cd tests && AK_TPOT_SRC=/tmp/tpotce python -m unittest test_core test_smb test_ldap test_rdp test_main test_review_fixes test_installer test_rdp_tls_race
+cd tests && AK_TPOT_SRC=/tmp/tpotce python -m unittest test_core test_smb test_ldap test_rdp test_main test_review_fixes test_installer test_rdp_tls_race test_honeytoken
 ```
 
 The RDP TLS race test is standard-library only, so it also runs on the image's own Python 3.12, where the race
@@ -177,13 +214,29 @@ The unit tests cover:
   checked against an independently computed value;
 - LDAP with ldap3: rootDSE, filters, attribute selection, paged search, simple and NTLM binds,
   ASCII-safe values, and SASL GSS-SPNEGO;
+- the LDAP queries NetExec runs after a login: binary `objectSid` (one random domain SID per deployment),
+  bitwise and in-chain matching rules, `objectSid=S-1-…` filters. impacket's own client gets exactly one
+  answer per search;
 - RDP: X.224, TLS certificate, CredSSP/NTLM, and a client that sends its TLS ClientHello immediately while the
   certificate is still being prepared (`test_rdp_tls_race`);
 - config parsing;
 - the logstash and compose patches against T-Pot's real files;
 - the final-review regressions;
 - the T-Pot installer's `--apply` run on a copy of a real T-Pot tree, with stand-in `docker` and `sudo`
-  (`test_installer`: file mode kept, first backup kept on re-runs).
+  (`test_installer`: file mode kept, first backup kept on re-runs);
+- the honeytoken (`test_honeytoken`, 19 tests):
+  - MD4 against the RFC 1320 vectors;
+  - one account per data dir, the same over 5 LDAP searches, 5 share listings and a restart, a different one
+    for another deployment;
+  - found by the filters attackers use;
+  - a login with it fires on SMB, LDAP (simple, 4 name forms, and NTLM) and RDP: right password → `true`,
+    wrong → `false`;
+  - other accounts and anonymous reads do not fire;
+  - the password never reaches the log.
+
+Against a running decoy, `ci/honeytoken_e2e.sh <container> <IP>` does the same with smbclient, ldapsearch and
+FreeRDP. It reads the credential from LDAP and from SMB 5 times each and checks they are identical, logs in with
+it, then restarts the container and checks the credential is unchanged.
 
 `real_clients.sh` passes 8/8 against Samba smbclient 4.23, OpenLDAP ldapsearch 2.6, Nmap 7.98 and FreeRDP 3.
 It joins nmap's 80-column wrapped script output back together before looking for the lure.
@@ -197,8 +250,18 @@ It joins nmap's 80-column wrapped script output back together before looking for
 
 The probes ran from the decoy host itself, against its LAN IP. Repeat them from another machine on your network.
 
-**CI** (`.github/workflows/ci.yml`) runs the unit tests on Python 3.11–3.13. It then builds the Docker image,
-starts the standalone compose stack and runs both checkers against it.
+**CI** (`.github/workflows/ci.yml`; on every push and pull request, weekly, and by hand):
+
+| job | what it checks |
+|---|---|
+| lint | `ci/lint.sh`: ShellCheck, actionlint, hadolint, Ruff; `ci/check_repo.sh`: SPDX headers, no private files tracked |
+| secrets | gitleaks over the whole history |
+| unit | the unit suite on Python 3.11–3.14; pip-audit of the test dependencies |
+| docker | builds the decoy and an attacker toolbox image (`ci/attacker`). Then: Trivy (fixable HIGH/CRITICAL fail the build); image contents; stdlib tests on the image's Python 3.12; standalone compose; container hardening (`ci/hardening.sh`); `simulate_artex.py`; `real_clients.sh` from the runner and from the attacker container; honeytoken end-to-end; FreeRDP right after a restart; NetExec (`ci/toolkit_checks.sh`); 60 s fuzz (`ci/fuzz.py`) |
+| tpot | fresh T-Pot checkout, installer dry run, `--apply` and undo, Elasticsearch + Logstash + decoy, then intents and honeytoken use found in Elasticsearch with T-Pot's enrichment |
+
+`codeql.yml` runs CodeQL on the Python and the workflows; Dependabot watches the actions, base images and test
+dependencies. Every script in `ci/` also runs on a workstation; `ci/lint.sh` needs only Docker.
 
 ## Limits (v1)
 
@@ -206,12 +269,15 @@ starts the standalone compose stack and runs both checkers against it.
   models, prompts or later ARTEX releases may ignore it. **Detection does not depend on it:** every touch is logged.
 - SMB: 2.0.2/2.1 only, no file browsing or reads, no SMB1-only clients. Clients that *require* signing
   (Windows with "RequireSecuritySignature") get a guest or anonymous session they may refuse; the hash is still captured.
-- LDAP: no StartTLS/LDAPS. After a SASL/NTLM bind the hash is captured and the login is refused, with the lure in
-  the error message, because the decoy cannot sign or seal without the password.
+- LDAP: no StartTLS/LDAPS, no Kerberos (so NetExec `--kerberoasting` lists the SPN accounts but gets no
+  ticket). After a SASL/NTLM bind the hash is captured and the login is refused, with the lure in the error
+  message: impacket (and so NetExec's default login) signs and seals everything after that bind, which needs the
+  user's password. NetExec shows the lure and the honeytoken through anonymous access and `--simple-bind`;
+  its NTLM login shows only `[-]`.
 - RDP: no graphics session. Standard RDP security (no TLS) is refused.
 - A single connection logs at most 100 events, and an SMB compound is capped at 32 requests. There is no global
   connection limit yet, so a flood of slow connections can still exhaust the 256 MB container limit.
-- Verified with impacket, ldap3, Samba smbclient, OpenLDAP ldapsearch, Nmap and FreeRDP, and deployed both
+- Verified with impacket, ldap3, NetExec, Samba smbclient, OpenLDAP ldapsearch, Nmap and FreeRDP, and deployed both
   standalone and inside T-Pot 24.04.1 (see Tests). Still run `tools/simulate_artex.py` on your own
   deployment.
 - `nmap -sV` reports every decoy port as "http nginx", because HTTP is answered on every port so that

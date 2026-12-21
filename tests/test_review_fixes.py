@@ -1,7 +1,8 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Regression tests for the final-review fix pass (C1, I1-I8, M3, M5)."""
 import os, socket, struct, sys, tempfile, threading, time, unittest
-from helpers import Running, recv_all, ROOT, PUBLIC
-from artexkilla import cert, events, server, __main__ as main
+from helpers import Running, recv_all, ROOT
+from artexkilla import cert, events, server
 from test_rdp import x224_cr
 
 sys.path.insert(0, os.path.join(ROOT, "tpot"))
@@ -201,7 +202,7 @@ class Amplification(unittest.TestCase):                                   # I8
         d = tempfile.mkdtemp()
         p = os.path.join(d, "l.json")
         log = events.Logger(p, stdout=False, max_bytes=4096, backups=2)
-        for i in range(200):
+        for _ in range(200):
             log.emit("connect", x="y" * 50)
         self.assertTrue(os.path.exists(p + ".1"))
         self.assertLessEqual(os.path.getsize(p), 4096 + 512)

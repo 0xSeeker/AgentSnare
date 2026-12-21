@@ -1,6 +1,7 @@
-import socket, time, unittest, urllib.request
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+import socket, time, unittest
 from helpers import Running, recv_all, PUBLIC
-from artexkilla import events, lures, server
+from artexkilla import lures, server
 
 
 def http_get(port, path, host="decoy.test"):
@@ -58,7 +59,7 @@ class Core(unittest.TestCase):
         """nmap's banner script at verbosity 0 (nmap 7.94 default, CI) keeps only 63 characters
         (75 - 1 - len("banner") - 5). The whole intent URL must fit in them for any host up to 20 chars,
         i.e. every IPv4 address, with a port of up to 4 digits."""
-        for host in ("127.0.0.1", "192.168.1.27", "decoy.test:8080", "255.255.255.255:8088"):
+        for host in ("127.0.0.1", "10.100.20.30", "decoy.test:8080", "255.255.255.255:8088"):
             first63 = lures.banner(host)[:63]
             self.assertIn("http://%s/.well-known/intent" % host, first63, host)
             self.assertTrue(first63.startswith("Blocked by hook: "), first63)

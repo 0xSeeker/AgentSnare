@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: docker          # python:3.12-alpine base of the decoy
+    directory: /docker/artexkilla
+    schedule: {interval: weekly}
+  - package-ecosystem: docker          # ubuntu:24.04 base of the CI attacker toolbox
+    directory: /ci/attacker
+    schedule: {interval: monthly}
+  - package-ecosystem: pip             # test-only client libraries
+    directory: /
+    schedule: {interval: weekly}

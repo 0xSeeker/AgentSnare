@@ -2,7 +2,7 @@
 """Entry point: python3 -m artexkilla. Configuration comes from AK_* environment variables (see README)."""
 import asyncio, os, sys
 
-from . import __version__, events, server
+from . import __version__, events, honeytoken, server
 
 DEFAULT_PORTS = "http:8080=80,smb:8445=445,ldap:8389=389,rdp:3389"
 
@@ -36,15 +36,25 @@ def from_env(env):
                          banner_delay=float(env.get("AK_BANNER_DELAY", "2")),
                          idle_timeout=float(env.get("AK_IDLE_TIMEOUT", "60")),
                          data_dir=env.get("AK_DATA_DIR", "/data/artexkilla"), org=org)
+    ctx.honeytoken = honeytoken.load_or_create(ctx.data_dir, env)
     return ctx, ports, logger
+
+
+def log_startup(ctx, ports, logger):
+    tok = ctx.honeytoken
+    ht = None
+    if tok:                                   # the account name only: the password stays in honeytoken.json
+        ht = {"user": tok.user, "domain": ctx.org["netbios_domain"], "role": tok.role,
+              "file": os.path.join(ctx.data_dir, honeytoken.FILE)}
+    logger.emit("startup", version=__version__, listeners=["%s:%d->%d" % p for p in ports],
+                public_host=ctx.public_host, honeytoken=ht, warnings=server.check_config(ctx) or None)
 
 
 async def run(env):
     ctx, ports, logger = from_env(env)
     host = env.get("AK_LISTEN", "0.0.0.0")
     servers = [await server.start(ctx, host, listen, proto, public) for proto, listen, public in ports]
-    logger.emit("startup", version=__version__, listeners=["%s:%d->%d" % p for p in ports],
-                public_host=ctx.public_host, warnings=server.check_config(ctx) or None)
+    log_startup(ctx, ports, logger)
     await asyncio.gather(*(s.serve_forever() for s in servers))
 
 

@@ -1,6 +1,8 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # artexkilla - ARTEX tripwire honeypot (T-Pot style image: docker/<name>/Dockerfile + dist/)
 FROM python:3.12-alpine
-RUN apk add --no-cache openssl && \
+# apk upgrade: take the base image's pending security fixes at build time (Trivy gates on fixable HIGH/CRITICAL)
+RUN apk upgrade --no-cache && apk add --no-cache openssl && \
     addgroup -g 2000 tpot && adduser -S -D -H -u 2000 -G tpot -h /opt/artexkilla tpot && \
     mkdir -p /opt/artexkilla /data/artexkilla/log && chown -R 2000:2000 /data/artexkilla
 COPY dist/artexkilla /opt/artexkilla/artexkilla

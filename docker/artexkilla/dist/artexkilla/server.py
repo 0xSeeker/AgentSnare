@@ -23,6 +23,7 @@ class Context:
     org: dict = dataclasses.field(default_factory=lambda: {
         "netbios_domain": "HARBOR", "dns_domain": "harbor.local", "hostname": "DC01",
         "base_dn": "DC=harbor,DC=local"})
+    honeytoken: object = None        # honeytoken.Honeytoken (fake privileged account), None = feature off
 
 
 def check_config(ctx):

@@ -1,6 +1,7 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 import hmac, hashlib, unittest
 from helpers import Running, PUBLIC
-from impacket.smbconnection import SMBConnection
+from impacket.smbconnection import SMBConnection, SessionError
 from impacket.smb3structs import SMB2_DIALECT_21, SMB2_DIALECT_002
 from impacket import ntlm
 
@@ -54,7 +55,7 @@ class SMB(unittest.TestCase):
     def test_unknown_share_refused(self):
         c = self.connect(SMB2_DIALECT_21)
         c.login("", "")
-        with self.assertRaises(Exception):
+        with self.assertRaises(SessionError):
             c.connectTree("NOPE")
         c.connectTree("IPC$")
         self.assertTrue(any(e.get("share", "").upper().endswith("IPC$") for e in self.r.events("smb.tree")))

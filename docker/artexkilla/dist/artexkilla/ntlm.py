@@ -71,6 +71,14 @@ def parse_auth(msg, server_challenge):
     return out
 
 
+def nt_response(msg):
+    """The NtChallengeResponse of an AUTHENTICATE (b"" if absent or malformed)."""
+    try:
+        return _field(msg, 20)
+    except (struct.error, ValueError, IndexError):
+        return b""
+
+
 def spnego_init():
     """NegTokenInit advertising NTLMSSP only (SMB2 NEGOTIATE security buffer)."""
     mechs = ber.enc(0xA0, ber.seq(OID_NTLM))

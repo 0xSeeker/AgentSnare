@@ -3,7 +3,8 @@
 import datetime, json, os, queue, sys, threading, urllib.request
 
 SEVERITY = {"artex.intent": "critical", "smb.auth": "high", "ldap.bind": "high", "rdp.auth": "high",
-            "smb.shares": "medium", "ldap.search": "medium", "lure.banner": "medium", "rdp.connect": "medium"}
+            "smb.shares": "medium", "ldap.search": "medium", "lure.banner": "medium", "rdp.connect": "medium",
+            "honeytoken.used": "critical", "honeytoken.served": "medium"}
 _RANK = {"info": 0, "medium": 1, "high": 2, "critical": 3}
 
 
