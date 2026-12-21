@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Add the ArtexKilla input and filter to a stock T-Pot logstash.conf.
+"""Add the AgentSnare input and filter to a stock T-Pot logstash.conf.
 
     python3 patch_logstash.py stock-logstash.conf > logstash.conf
 
-Idempotent: a file that already has the ArtexKilla blocks comes out unchanged."""
+Idempotent: a file that already has the AgentSnare blocks comes out unchanged."""
 import re, sys
 
-MARK = "# ArtexKilla (artex_deception)"
+MARK = "# AgentSnare (agentsnare)"
 INPUT = '''
 %s
   file {
-    path => ["/data/artexkilla/log/artexkilla.json"]
+    path => ["/data/agentsnare/log/agentsnare.json"]
     codec => json
-    type => "ArtexKilla"
+    type => "AgentSnare"
   }
 ''' % MARK
 FILTER = '''
 %s
-  if [type] == "ArtexKilla" {
+  if [type] == "AgentSnare" {
     date {
       match => [ "timestamp", "ISO8601" ]
     }

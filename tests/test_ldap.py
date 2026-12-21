@@ -2,7 +2,7 @@
 import socket, unittest
 from helpers import Running, PUBLIC
 from ldap3 import Server, Connection, DSA, NTLM, SUBTREE
-from artexkilla import ber
+from agentsnare import ber
 from impacket import ntlm as intlm
 
 BASE_DN = "DC=harbor,DC=local"
@@ -280,7 +280,7 @@ class DomainSidSeed(unittest.TestCase):
     tokens set through AK_HONEY_* fall back to the user name, role and creation time."""
 
     def test_sid_does_not_depend_on_the_password(self):
-        from artexkilla import honeytoken, ldap_proto
+        from agentsnare import honeytoken, ldap_proto
         org = {"dns_domain": "harbor.local", "hostname": "DC01"}
         a = honeytoken.Honeytoken(user="svc_x", password="One!1111aaa", role="backup", created="t", sid_seed="s1")
         b = honeytoken.Honeytoken(user="svc_x", password="Two#2222bbb", role="backup", created="t", sid_seed="s1")
@@ -291,7 +291,7 @@ class DomainSidSeed(unittest.TestCase):
 
     def test_new_tokens_carry_a_random_seed_that_is_saved(self):
         import json, os, tempfile
-        from artexkilla import honeytoken
+        from agentsnare import honeytoken
         d1, d2 = tempfile.mkdtemp(), tempfile.mkdtemp()
         t1, t2 = honeytoken.load_or_create(d1, {}), honeytoken.load_or_create(d2, {})
         self.assertGreaterEqual(len(t1.sid_seed), 32)
@@ -302,7 +302,7 @@ class DomainSidSeed(unittest.TestCase):
 
     def test_token_saved_without_a_seed_still_loads(self):
         import json, os, tempfile
-        from artexkilla import honeytoken
+        from agentsnare import honeytoken
         d = tempfile.mkdtemp()
         with open(os.path.join(d, "honeytoken.json"), "w") as f:
             json.dump({"user": "adm_old1", "password": "Old!0000abc", "role": "backup", "created": "2026-12-20"}, f)

@@ -1,6 +1,6 @@
 # Contributing
 
-- The decoy (`docker/artexkilla/dist/artexkilla/`) must stay **standard-library only** and run on Python 3.11+.
+- The decoy (`docker/agentsnare/dist/agentsnare/`) must stay **standard-library only** and run on Python 3.11+.
 - Every change comes with a test in `tests/` that fails without it. Run the suite before opening a PR:
 
   ```sh
@@ -13,7 +13,7 @@
   Also run the standard-library tests on the image's Python 3.12 (asyncio behaves differently there):
 
   ```sh
-  docker run --rm -v "$PWD:/src:ro" -w /src/tests --entrypoint python3 artexkilla:local \
+  docker run --rm -v "$PWD:/src:ro" -w /src/tests --entrypoint python3 agentsnare:local \
     -m unittest test_core test_main test_rdp_tls_race
   ```
 

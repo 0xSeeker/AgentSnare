@@ -2,13 +2,13 @@
 
 ## What this project is
 
-artex_deception is a **decoy**: everything it serves (shares, users, hosts, certificates) is fake, and it
+AgentSnare is a **decoy**: everything it serves (shares, users, hosts, certificates) is fake, and it
 deliberately accepts logins in order to record them. Run it only on networks you own or are authorised to
 defend, on a host that has nothing else of value on it.
 
 ## Handle its data as sensitive
 
-`data/artexkilla/` holds captured usernames, cleartext LDAP simple-bind passwords, NTLM hashes, attacker
+`data/agentsnare/` holds captured usernames, cleartext LDAP simple-bind passwords, NTLM hashes, attacker
 IPs and the RDP private key. Keep it out of git (the `.gitignore` already does), restrict who can read the
 host and the log pipeline, and apply a retention period.
 

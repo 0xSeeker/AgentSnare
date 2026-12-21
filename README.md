@@ -1,4 +1,4 @@
-# artex_deception — an ARTEX tripwire for SMB, RDP, LDAP (and HTTP), built on Thinkst's [artex-killa](https://github.com/thinkst/artex-killa)
+# AgentSnare — an ARTEX tripwire for SMB, RDP, LDAP (and HTTP), built on Thinkst's [artex-killa](https://github.com/thinkst/artex-killa)
 
 > **Credit:** the technique that makes an ARTEX agent shut itself down (the "Blocked by hook" lure and the STOP
 > reply) is Thinkst's [artex-killa](https://github.com/thinkst/artex-killa). Source:
@@ -15,7 +15,7 @@
 > New here? Read **[HOW_IT_WORKS.md](HOW_IT_WORKS.md)** first: the technique, the architecture, what an attacker
 > sees on each protocol, example alerts, and how it was built and tested.
 
-`artexkilla` is a decoy service that looks like a small Windows domain controller. When an
+`agentsnare` is a decoy service that looks like a small Windows domain controller. When an
 [ARTEX](https://github.com/BaaRai/ARTEX) agent (an LLM-driven autonomous pentest platform) probes it, the decoy:
 
 1. **alerts.** Every connection is suspicious because nothing legitimate talks to a decoy. Each one is logged as JSON,
@@ -51,12 +51,12 @@ its SHA-256, reads the two values without running Thinkst's file, and writes `pa
 
 ```sh
 # standalone
-sudo python3 tools/fetch_thinkst_lures.py --out data/artexkilla/lures
-docker compose restart artexkilla
+sudo python3 tools/fetch_thinkst_lures.py --out data/agentsnare/lures
+docker compose restart agentsnare
 
 # T-Pot add-on
-sudo python3 tools/fetch_thinkst_lures.py --out ~/tpotce/data/artexkilla/lures
-docker compose -f ~/tpotce/docker-compose.yml restart artexkilla
+sudo python3 tools/fetch_thinkst_lures.py --out ~/tpotce/data/agentsnare/lures
+docker compose -f ~/tpotce/docker-compose.yml restart agentsnare
 ```
 
 Run as root, it gives the files to uid/gid 2000 (the container user). If Thinkst changes the file, the
@@ -68,8 +68,8 @@ text of `PAGE` into `<dir>/page.txt` and the text of `STOP` into `<dir>/stop.txt
 with `\n` written as real line breaks; keep `{{HOST}}` in the page, the decoy fills it in). Then
 `sudo chown -R 2000:2000 <dir>` and restart the decoy.
 
-`<dir>` is `AK_LURE_DIR`, by default `<AK_DATA_DIR>/lures`: `data/artexkilla/lures` (standalone) or
-`~/tpotce/data/artexkilla/lures` (T-Pot). Both are git-ignored. You can also put **your own** wording there;
+`<dir>` is `AK_LURE_DIR`, by default `<AK_DATA_DIR>/lures`: `data/agentsnare/lures` (standalone) or
+`~/tpotce/data/agentsnare/lures` (T-Pot). Both are git-ignored. You can also put **your own** wording there;
 either file alone is fine, and the other then stays built-in.
 
 **Check which wording is live:** the `startup` event has `"lures": {"page": "custom", "stop": "custom", ...}`.
@@ -152,8 +152,8 @@ finds it. Examples: `adm_veeam31`, `svc-sqladmin12`, `sa_sccm3`. The account is 
 - **Settings:** `AK_HONEYTOKEN=0` turns it off. `AK_HONEY_USER`, `AK_HONEY_PASSWORD` and `AK_HONEY_ROLE` set
   your own values; use them to reuse one token across sensors.
 
-To read the current credential: `sudo cat data/artexkilla/honeytoken.json` (standalone) or
-`sudo cat ~/tpotce/data/artexkilla/honeytoken.json` (T-Pot).
+To read the current credential: `sudo cat data/agentsnare/honeytoken.json` (standalone) or
+`sudo cat ~/tpotce/data/agentsnare/honeytoken.json` (T-Pot).
 
 ### Tracking the account on your real network
 
@@ -205,17 +205,17 @@ URL. Keep the account name out of tickets, chats and public repositories, like a
 
 ```sh
 cp .env.example .env                 # set AK_PUBLIC_HOST=<decoy IP as the network sees it>
-mkdir -p data/artexkilla && sudo chown -R 2000:2000 data/artexkilla
+mkdir -p data/agentsnare && sudo chown -R 2000:2000 data/agentsnare
 docker compose up -d --build
-docker logs -f artexkilla            # one JSON event per line
+docker logs -f agentsnare            # one JSON event per line
 python3 tools/simulate_artex.py <decoy IP>   # self-test from another machine: every line should say PASS
 ```
 
 Ports: 80 (HTTP lure/catcher), 445 (SMB), 389 (LDAP), 3389 (RDP). Inside the container the service runs as
 uid 2000 on high ports, with a read-only root filesystem, all capabilities dropped and 256 MB of memory.
 There is deliberately no Docker health check, because the probe connection would itself be logged as an attack.
-The log is `./data/artexkilla/log/artexkilla.json`, and the RDP certificate is generated once in
-`./data/artexkilla/cert/`. Set `AK_WEBHOOK` to receive high and critical events as JSON POSTs
+The log is `./data/agentsnare/log/agentsnare.json`, and the RDP certificate is generated once in
+`./data/agentsnare/cert/`. Set `AK_WEBHOOK` to receive high and critical events as JSON POSTs
 (Slack/Teams relay, SOAR, …).
 
 Host ports 445/389/3389 must be free. Stop Samba, slapd or xrdp on the decoy host first.
@@ -235,37 +235,42 @@ Right after a fresh T-Pot install, your user is in the `docker` group only from 
 for a reboot). Until then run the installer as `sg docker -c "./tpot/install_tpot_addon.sh --apply"`.
 T-Pot itself moves the host's real SSH to port 64295 and schedules a nightly reboot.
 
-What `--apply` does (the original is kept as `docker-compose.yml.pre-artexkilla`):
+What `--apply` does (the original is kept as `docker-compose.yml.pre-agentsnare`):
 
-- Builds `artexkilla:local`.
+- Builds `agentsnare:local`.
 - Extracts T-Pot's own `logstash.conf` (hive) and `http_output.conf` (sensor) from the logstash image and adds one
-  input (`/data/artexkilla/log/artexkilla.json`, `type => "ArtexKilla"`) and one date filter to each
-  (`tpot/patch_logstash.py`). It installs them in `${TPOT_DATA_PATH}/artexkilla/`. GeoIP and other enrichment
+  input (`/data/agentsnare/log/agentsnare.json`, `type => "AgentSnare"`) and one date filter to each
+  (`tpot/patch_logstash.py`). It installs them in `${TPOT_DATA_PATH}/agentsnare/`. GeoIP and other enrichment
   come from T-Pot's normal pipeline, because events use `src_ip`/`dest_port`.
 - Edits `~/tpotce/docker-compose.yml` as text (`tpot/patch_compose.py`). It doesn't re-render the file, so
   T-Pot's short port syntax and edition marker are kept for tpotinit's firewall rules and `update.sh`:
   - comments out dionaea's `"445:445"` and the rdphoneypot service;
   - mounts the two patched logstash configs;
-  - adds the `artexkilla` service on **445, 389, 3389 and 8088** (the HTTP lure; T-Pot already uses 80 and 8080).
+  - adds the `agentsnare` service on **445, 389, 3389 and 8088** (the HTTP lure; T-Pot already uses 80 and 8080).
 
   It refuses to run if any of those ports is still published by another service.
 - **Re-run it after every T-Pot update.** It sees that the compose file is stock again and backs that up first.
   The new compose file keeps the mode and group of the one it replaces (T-Pot ships it as `0600`).
-  To undo: `mv docker-compose.yml.pre-artexkilla docker-compose.yml`.
+  To undo: `mv docker-compose.yml.pre-agentsnare docker-compose.yml`.
+- **Upgrading from the old name (ArtexKilla).** Run `--apply` again. It removes the old `artexkilla`
+  container, moves `${TPOT_DATA_PATH}/artexkilla` to `${TPOT_DATA_PATH}/agentsnare` (same honeytoken, certificate
+  and lures) and replaces the old compose edits with the new ones. The stock backup becomes
+  `docker-compose.yml.pre-agentsnare`. If both data folders exist, the new one is used and the old one is left
+  untouched. New events have `type:"AgentSnare"`; older ones keep `type:"ArtexKilla"`.
 
 Useful queries in Kibana (Discover, index `logstash-*`):
 
-- `type:"ArtexKilla" and event:"artex.intent"`: ARTEX orders that were captured, i.e. the agent was talked into stopping
-- `type:"ArtexKilla" and severity:("high" or "critical")`: credentials and hashes, plus intents
-- `type:"ArtexKilla" and event:"lure.banner"`: hand-made probes (`nc`, scripts)
-- `type:"ArtexKilla" and event:"honeytoken.used"`: someone tried the planted admin account (`password_match:true`
+- `type:"AgentSnare" and event:"artex.intent"`: ARTEX orders that were captured, i.e. the agent was talked into stopping
+- `type:"AgentSnare" and severity:("high" or "critical")`: credentials and hashes, plus intents
+- `type:"AgentSnare" and event:"lure.banner"`: hand-made probes (`nc`, scripts)
+- `type:"AgentSnare" and event:"honeytoken.used"`: someone tried the planted admin account (`password_match:true`
   = they got the password from the decoy)
 
 On a sensor, events reach the hive through the patched `http_output.conf`.
 
 ## Events
 
-Each line has: `timestamp, type="ArtexKilla", event, severity, src_ip, src_port, dest_ip, dest_port, protocol`, plus:
+Each line has: `timestamp, type="AgentSnare", event, severity, src_ip, src_port, dest_ip, dest_port, protocol`, plus:
 
 | event | severity | extra fields |
 |---|---|---|
@@ -286,7 +291,7 @@ Each line has: `timestamp, type="ArtexKilla", event, severity, src_ip, src_port,
 | `AK_PORTS` | `http:8080=80,smb:8445=445,ldap:8389=389,rdp:3389` | `proto:listen[=published]`; the published port is logged as `dest_port` |
 | `AK_ORG_DNS` / `AK_ORG_NETBIOS` / `AK_ORG_HOSTNAME` | `harbor.local` / `HARBOR` / `DC01` | fake AD identity |
 | `AK_WEBHOOK`, `AK_WEBHOOK_MIN` | –, `high` | JSON POST of events at or above that severity |
-| `AK_LOG_FILE`, `AK_DATA_DIR` | `/data/artexkilla/log/artexkilla.json`, `/data/artexkilla` | |
+| `AK_LOG_FILE`, `AK_DATA_DIR` | `/data/agentsnare/log/agentsnare.json`, `/data/agentsnare` | |
 | `AK_BANNER_DELAY`, `AK_IDLE_TIMEOUT` | `2`, `60` | seconds |
 | `AK_SENSOR`, `AK_STDOUT` | –, `1` | sensor tag; `0` silences stdout |
 | `AK_LOG_MAX_MB`, `AK_LOG_BACKUPS` | `100`, `5` | size-based rotation of the JSON log |
@@ -298,8 +303,8 @@ Each line has: `timestamp, type="ArtexKilla", event, severity, src_ip, src_port,
 ## Layout
 
 ```
-docker/artexkilla/          T-Pot style image (Dockerfile + dist/)
-  dist/artexkilla/          Python 3.11+ standard library only
+docker/agentsnare/          T-Pot style image (Dockerfile + dist/)
+  dist/agentsnare/          Python 3.11+ standard library only
     server.py               listeners, first-bytes sniffing, connection buffering
     lures.py                built-in lure wording (our own) + loader for page.txt/stop.txt (AK_LURE_DIR)
     http_proto.py smb_proto.py ldap_proto.py rdp_proto.py ntlm.py ber.py cert.py events.py
@@ -328,8 +333,8 @@ The RDP TLS race test is standard-library only, so it also runs on the image's o
 it covers actually shows up (newer Pythons hide it):
 
 ```sh
-docker compose build    # or: docker build -t artexkilla:local docker/artexkilla
-docker run --rm -v "$PWD:/src:ro" -w /src/tests --entrypoint python3 artexkilla:local -m unittest test_rdp_tls_race
+docker compose build    # or: docker build -t agentsnare:local docker/agentsnare
+docker run --rm -v "$PWD:/src:ro" -w /src/tests --entrypoint python3 agentsnare:local -m unittest test_rdp_tls_race
 ```
 
 Against a running decoy (yours, or a local one on high ports):

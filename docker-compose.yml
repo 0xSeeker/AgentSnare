@@ -1,27 +1,27 @@
-# artex_deception - standalone ARTEX tripwire
+# AgentSnare - standalone ARTEX tripwire
 #   cp .env.example .env   (set AK_PUBLIC_HOST)
-#   mkdir -p data/artexkilla && sudo chown -R 2000:2000 data/artexkilla
+#   mkdir -p data/agentsnare && sudo chown -R 2000:2000 data/agentsnare
 #   docker compose up -d --build
 services:
-  artexkilla:
-    container_name: artexkilla
-    build: ./docker/artexkilla
-    image: artexkilla:local
+  agentsnare:
+    container_name: agentsnare
+    build: ./docker/agentsnare
+    image: agentsnare:local
     restart: always
     env_file:
       - path: .env
         required: false
     environment:
       - AK_PORTS=http:8080=80,smb:8445=445,ldap:8389=389,rdp:3389=3389
-      - AK_LOG_FILE=/data/artexkilla/log/artexkilla.json
-      - AK_DATA_DIR=/data/artexkilla
+      - AK_LOG_FILE=/data/agentsnare/log/agentsnare.json
+      - AK_DATA_DIR=/data/agentsnare
     ports:
       - "80:8080"
       - "445:8445"
       - "389:8389"
       - "3389:3389"
     volumes:
-      - ./data/artexkilla:/data/artexkilla
+      - ./data/agentsnare:/data/agentsnare
     read_only: true
     tmpfs:
       - /tmp

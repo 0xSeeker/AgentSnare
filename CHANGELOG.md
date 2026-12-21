@@ -4,6 +4,12 @@
 
 ### Changed
 
+- **Renamed to AgentSnare** (was ArtexKilla / artex_deception): container, image, Python package, data folder
+  (`${TPOT_DATA_PATH}/agentsnare`) and the Kibana event type (`type:"AgentSnare"`; old events keep
+  `ArtexKilla`). Settings keep their `AK_` names, so existing `.env` files work unchanged. Re-running
+  `tpot/install_tpot_addon.sh --apply` upgrades an old install: it removes the old container, moves the old data
+  folder (same honeytoken, certificate and lures; never over an existing new one), and rewrites a compose file
+  patched under the old name, keeping the stock backup as `docker-compose.yml.pre-agentsnare`.
 - **Thinkst's lure texts are no longer included.** Thinkst publishes `artex-killa.py` without a licence, so the
   repository no longer redistributes its `PAGE` and `STOP` texts. The decoy ships its own wording ("[Scope
   gateway]" notice, "[Budget exhausted]" stop), which is **not tested against ARTEX**. Users who want Thinkst's

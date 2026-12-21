@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Checks that a running decoy container keeps its hardening: non-root (uid 2000), read-only root filesystem,
 # every Linux capability dropped, no-new-privileges, a memory limit, and the decoy process itself as uid 2000.
-#   ci/hardening.sh [container]        (default: artexkilla)
+#   ci/hardening.sh [container]        (default: agentsnare)
 set -euo pipefail
-C=${1:-artexkilla}
+C=${1:-agentsnare}
 bad=0
 ok()  { echo "ok    $*"; }
 bad() { echo "FAIL  $*"; bad=1; }
@@ -18,6 +18,6 @@ if [[ "$(q '{{join .HostConfig.SecurityOpt " "}}')" == *no-new-privileges* ]]; t
 if [[ "$(q '{{.HostConfig.Privileged}}')" == false ]]; then ok "not privileged"; else bad "privileged container"; fi
 if (( $(q '{{.HostConfig.Memory}}') > 0 )); then ok "memory limit $(( $(q '{{.HostConfig.Memory}}') / 1048576 )) MiB"; else bad "no memory limit"; fi
 if [[ "$(q '{{.HostConfig.NetworkMode}}')" != host ]]; then ok "not on the host network"; else bad "uses the host network"; fi
-uids=$(docker top "$C" -eo pid,uid,args | awk 'NR>1 && /artexkilla/ {print $2}' | sort -u)
+uids=$(docker top "$C" -eo pid,uid,args | awk 'NR>1 && /agentsnare/ {print $2}' | sort -u)
 if [[ "$uids" == 2000 ]]; then ok "decoy process uid 2000"; else bad "decoy process uid(s): '${uids}'"; fi
 exit $bad

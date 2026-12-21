@@ -2,7 +2,7 @@
 """Regression tests for the final-review fix pass (C1, I1-I8, M3, M5)."""
 import os, socket, struct, sys, tempfile, threading, time, unittest
 from helpers import Running, recv_all, ROOT
-from artexkilla import cert, events, server
+from agentsnare import cert, events, server
 from test_rdp import x224_cr
 
 sys.path.insert(0, os.path.join(ROOT, "tpot"))
@@ -82,7 +82,7 @@ class TpotConfig(unittest.TestCase):                                      # I4, 
         self.assertIn("/etc/logstash/http_output.conf", "\n".join(patch_compose.LOGSTASH_MOUNTS))
 
     def test_no_self_triggering_healthcheck(self):
-        self.assertNotIn("HEALTHCHECK", open(os.path.join(ROOT, "docker/artexkilla/Dockerfile")).read())
+        self.assertNotIn("HEALTHCHECK", open(os.path.join(ROOT, "docker/agentsnare/Dockerfile")).read())
 
 
 FIXTURE = """# T-Pot: STANDARD
@@ -120,6 +120,12 @@ services:
 """
 
 
+def legacy_patch(text):
+    """A compose file as the installer wrote it before the rename (artexkilla / ArtexKilla)."""
+    return (patch_compose.patch(text).replace(patch_compose.MARK, patch_compose.LEGACY_MARK)
+            .replace("# AgentSnare service:", "# ArtexKilla service:").replace("agentsnare", "artexkilla"))
+
+
 class ComposePatch(unittest.TestCase):                                    # C1, I5
     def test_targeted_edit(self):
         out = patch_compose.patch(FIXTURE)
@@ -127,10 +133,10 @@ class ComposePatch(unittest.TestCase):                                    # C1, 
         self.assertNotIn('\n     - "445:445"', out)
         self.assertIn('     - "1433:1433"', out)
         self.assertNotIn("\n  rdphoneypot:", out)
-        self.assertIn("\n  artexkilla:", out)
+        self.assertIn("\n  agentsnare:", out)
         self.assertIn('     - "445:8445"', out)                          # short port syntax kept
         self.assertIn("/etc/logstash/logstash.conf:ro", out)
-        self.assertIn("\n  artexkilla_local:", out)
+        self.assertIn("\n  agentsnare_local:", out)
         self.assertIn("\n  spiderfoot:", out)
 
     def test_idempotent(self):
@@ -140,6 +146,19 @@ class ComposePatch(unittest.TestCase):                                    # C1, 
     def test_unknown_layout_raises(self):
         with self.assertRaises(ValueError):
             patch_compose.patch("services:\n  foo:\n    image: x\n")
+
+    def test_upgrades_a_compose_patched_under_the_old_name(self):
+        old = legacy_patch(FIXTURE)
+        self.assertIn("artexkilla", old)
+        self.assertEqual(patch_compose.unpatch_legacy(old), FIXTURE)
+        self.assertEqual(patch_compose.patch(old), patch_compose.patch(FIXTURE))
+
+    @unittest.skipUnless(TPOT, "set AK_TPOT_SRC")
+    def test_upgrades_real_tpot_files_patched_under_the_old_name(self):
+        for ed in ("standard.yml", "sensor.yml"):
+            src = open(os.path.join(TPOT, "compose", ed)).read()
+            self.assertEqual(patch_compose.unpatch_legacy(legacy_patch(src)), src, ed)
+            self.assertEqual(patch_compose.patch(legacy_patch(src)), patch_compose.patch(src), ed)
 
     @unittest.skipUnless(TPOT, "set AK_TPOT_SRC")
     def test_real_tpot_files_parse(self):
@@ -153,8 +172,8 @@ class ComposePatch(unittest.TestCase):                                    # C1, 
             s = d["services"]
             self.assertNotIn("rdphoneypot", s)
             self.assertNotIn("445:445", s["dionaea"]["ports"])
-            self.assertIn("artexkilla", s)
-            self.assertIn("artexkilla_local", d["networks"])
+            self.assertIn("agentsnare", s)
+            self.assertIn("agentsnare_local", d["networks"])
             used = [(p.split(":")[-2], "udp" if p.endswith("/udp") else "tcp") for n, v in s.items() for p in v.get("ports", [])]
             self.assertEqual(len(used), len(set(used)), "duplicate published ports")
 
@@ -187,7 +206,7 @@ class Amplification(unittest.TestCase):                                   # I8
 
     def test_per_connection_event_cap(self):
         r = Running(protocols=("ldap",))
-        from artexkilla import ber
+        from agentsnare import ber
         bind = lambda mid: ber.seq(ber.enc_int(mid), ber.enc(0x60, ber.enc_int(3) + ber.octets(b"") + ber.enc(0x80, b"")))
         s = socket.create_connection(("127.0.0.1", r.ports["ldap"]), timeout=5)
         s.sendall(b"".join(bind(i) for i in range(1, 600)))

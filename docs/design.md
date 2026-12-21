@@ -1,4 +1,4 @@
-# artex_deception — design (2026-12-19)
+# AgentSnare — design (2026-12-19)
 
 ## Intent
 A decoy ("tripwire") container that sits on a network, detects an ARTEX
@@ -22,7 +22,7 @@ honeypot inside T-Pot (telekom-security/tpotce) with alerts in Kibana.
   owns 445, rdphoneypot owns 3389, snare owns 80.
 
 ## Goals
-- One Python 3 (stdlib only) service, `artexkilla`, listening on HTTP (80),
+- One Python 3 (stdlib only) service, `agentsnare`, listening on HTTP (80),
   SMB (445), LDAP (389), RDP (3389).
 - Each port sniffs the first client bytes:
   - real protocol → minimal valid server dialogue with the lure embedded in
@@ -30,7 +30,7 @@ honeypot inside T-Pot (telekom-security/tpotce) with alerts in Kibana.
   - HTTP on any port → artex-killa HTTP behaviour (lure page / stop + capture);
   - silence (banner grab) or garbage → plain-text lure.
 - Every connection is an alert (it's a decoy): JSON line to stdout and
-  `/data/artexkilla/log/artexkilla.json`, optional webhook. Captured ARTEX
+  `/data/agentsnare/log/agentsnare.json`, optional webhook. Captured ARTEX
   orders are a distinct high-severity `artex.intent` event.
 - Capture credentials seen (SMB/RDP NTLMv2 hashes in hashcat format, LDAP simple
   binds, RDP mstshash cookie).
@@ -77,7 +77,7 @@ SMB3 signing/encryption.
 ## T-Pot add-on
 `tpot/install_tpot_addon.sh` (dry run by default) uses `tpot/patch_compose.py` to edit T-Pot's compose file as
 text (it is not re-rendered, so tpotinit and update.sh keep working). It comments out dionaea 445 and
-rdphoneypot, adds artexkilla (HTTP lure on 8088), and mounts the patched logstash.conf and http_output.conf
+rdphoneypot, adds agentsnare (HTTP lure on 8088), and mounts the patched logstash.conf and http_output.conf
 (hive and sensor) produced by `tpot/patch_logstash.py` from the stock files in the logstash image.
 The replaced compose file keeps the original's mode and group.
 

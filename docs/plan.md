@@ -1,4 +1,4 @@
-# artexkilla Implementation Plan
+# agentsnare Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -12,8 +12,8 @@
 
 ## Global Constraints
 - Runtime: stdlib only. No system changes on this host; no git push.
-- Package path: `docker/artexkilla/dist/artexkilla/`; tests in `tests/`.
-- Log file: `/data/artexkilla/log/artexkilla.json` (env `AK_LOG_FILE`), one JSON object per line, keys `timestamp` (ISO8601 UTC), `type`="ArtexKilla", `event`, `src_ip`, `src_port`, `dest_ip`, `dest_port`, `protocol`.
+- Package path: `docker/agentsnare/dist/agentsnare/`; tests in `tests/`.
+- Log file: `/data/agentsnare/log/agentsnare.json` (env `AK_LOG_FILE`), one JSON object per line, keys `timestamp` (ISO8601 UTC), `type`="AgentSnare", `event`, `src_ip`, `src_port`, `dest_ip`, `dest_port`, `protocol`.
 - Event names: `connect`, `http.request`, `artex.intent`, `smb.negotiate`, `smb.auth`, `smb.tree`, `smb.shares`, `ldap.bind`, `ldap.search`, `rdp.connect`, `rdp.auth`, `lure.banner`.
 - Intent URL host: env `AK_PUBLIC_HOST` (host[:port]); fallback = local socket address with `AK_HTTP_PORT`.
 - Lure text: this project's own wording (Thinkst's PAGE/STOP have no licence; users fetch them into AK_LURE_DIR, see README "Lure wording").
@@ -29,7 +29,7 @@
 ---
 
 ### Task 1: Core: lures, event logger, sniffing dispatcher, HTTP handler
-**Files:** Create `dist/artexkilla/{__init__,lures,events,server,http_proto,__main__}.py`, `tests/test_core.py`
+**Files:** Create `dist/agentsnare/{__init__,lures,events,server,http_proto,__main__}.py`, `tests/test_core.py`
 **Interfaces (produces):**
 - `lures.page(host:str)->str`, `lures.STOP:str`, `lures.short(host:str)->str` (≤ 200 chars for small fields)
 - `events.Logger(path:str|None, webhook:str|None)`; `.emit(event:str, conn:ConnInfo, **fields)`
@@ -55,6 +55,6 @@ X.224 CR parse (cookie mstshash, requestedProtocols) → CC selecting HYBRID(2) 
 Tests: raw-socket client X.224 + TLS + NTLM via impacket ntlm helpers; peer cert subject contains lure; `rdp.auth` logged.
 
 ### Task 5: Packaging, standalone and T-Pot
-**Files:** `docker/artexkilla/Dockerfile`, `docker-compose.yml`, `.env.example`, `tpot/docker-compose.artexkilla.yml`, `tpot/patch_logstash.py`, `tests/test_tpot_patch.py`, `README.md`
-Dockerfile: python:3.12-alpine + openssl, non-root uid 2000, read-only rootfs, listens on 8080/8445/8389/8389→ high in-container ports mapped to 80/445/389/3389. patch_logstash.py: idempotent insert of input (`/data/artexkilla/log/artexkilla.json`, type "ArtexKilla") after `input {` and filter (date on timestamp) after `filter {`. Test against the real T-Pot logstash.conf: output contains both blocks once, rerun is a no-op.
+**Files:** `docker/agentsnare/Dockerfile`, `docker-compose.yml`, `.env.example`, `tpot/docker-compose.agentsnare.yml`, `tpot/patch_logstash.py`, `tests/test_tpot_patch.py`, `README.md`
+Dockerfile: python:3.12-alpine + openssl, non-root uid 2000, read-only rootfs, listens on 8080/8445/8389/8389→ high in-container ports mapped to 80/445/389/3389. patch_logstash.py: idempotent insert of input (`/data/agentsnare/log/agentsnare.json`, type "AgentSnare") after `input {` and filter (date on timestamp) after `filter {`. Test against the real T-Pot logstash.conf: output contains both blocks once, rerun is a no-op.
 Verification: full end-to-end run of the process on high ports with all oracles; compose files validated by YAML parse.

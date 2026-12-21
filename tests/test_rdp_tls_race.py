@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """RDP TLS upgrade race. Standard library only, so it also runs on the image's own Python:
 
-  docker run --rm -v "$PWD:/src:ro" -w /src/tests --entrypoint python3 artexkilla:local -m unittest test_rdp_tls_race
+  docker run --rm -v "$PWD:/src:ro" -w /src/tests --entrypoint python3 agentsnare:local -m unittest test_rdp_tls_race
 """
 import socket
 import ssl
@@ -10,7 +10,7 @@ import time
 import unittest
 
 from helpers import Running
-from artexkilla import cert, rdp_proto
+from agentsnare import cert, rdp_proto
 
 
 def x224_cr(protocols):

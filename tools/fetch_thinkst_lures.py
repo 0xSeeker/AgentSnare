@@ -9,8 +9,8 @@ page.txt and stop.txt into the decoy's lure directory (AK_LURE_DIR, default <AK_
 Thinkst's file is parsed, never executed. Keep the result out of git (the .gitignore does) and do not
 redistribute it.
 
-    sudo python3 tools/fetch_thinkst_lures.py --out data/artexkilla/lures
-    sudo python3 tools/fetch_thinkst_lures.py --from-file ~/Downloads/artex-killa.py --out data/artexkilla/lures
+    sudo python3 tools/fetch_thinkst_lures.py --out data/agentsnare/lures
+    sudo python3 tools/fetch_thinkst_lures.py --from-file ~/Downloads/artex-killa.py --out data/agentsnare/lures
 """
 import argparse, ast, hashlib, os, sys, urllib.request
 
@@ -63,7 +63,7 @@ def write(out, name, text):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--out", required=True, help="the decoy's lure directory, e.g. data/artexkilla/lures")
+    ap.add_argument("--out", required=True, help="the decoy's lure directory, e.g. data/agentsnare/lures")
     ap.add_argument("--from-file", help="use a copy of artex-killa.py you downloaded yourself")
     ap.add_argument("--url", default=URL, help="download from here instead of the pinned commit")
     ap.add_argument("--no-verify", action="store_true", help="accept a file whose SHA-256 is not the pinned one")

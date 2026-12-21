@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 import os, socket, sys, unittest
 from helpers import Running, recv_all, ROOT
-from artexkilla import __main__ as main
+from agentsnare import __main__ as main
 
 sys.path.insert(0, os.path.join(ROOT, "tpot"))
 import patch_logstash  # noqa: E402
@@ -46,7 +46,7 @@ class Config(unittest.TestCase):
     def test_public_port_is_logged(self):
         r = Running(protocols=())
         import asyncio
-        from artexkilla import server
+        from agentsnare import server
         fut = asyncio.run_coroutine_threadsafe(server.start(r.ctx, "127.0.0.1", 0, "smb", public_port=445), r.loop)
         port = fut.result(5).sockets[0].getsockname()[1]
         s = socket.create_connection(("127.0.0.1", port), timeout=3)
@@ -59,11 +59,11 @@ class Config(unittest.TestCase):
 class LogstashPatch(unittest.TestCase):
     def test_inserts_input_and_filter_once(self):
         out = patch_logstash.patch(FIXTURE)
-        self.assertEqual(out.count('path => ["/data/artexkilla/log/artexkilla.json"]'), 1)
-        self.assertEqual(out.count('if [type] == "ArtexKilla"'), 1)
-        self.assertLess(out.index("artexkilla.json"), out.index("filter {"))
-        self.assertGreater(out.index('if [type] == "ArtexKilla"'), out.index("filter {"))
-        self.assertLess(out.index('if [type] == "ArtexKilla"'), out.index("output {"))
+        self.assertEqual(out.count('path => ["/data/agentsnare/log/agentsnare.json"]'), 1)
+        self.assertEqual(out.count('if [type] == "AgentSnare"'), 1)
+        self.assertLess(out.index("agentsnare.json"), out.index("filter {"))
+        self.assertGreater(out.index('if [type] == "AgentSnare"'), out.index("filter {"))
+        self.assertLess(out.index('if [type] == "AgentSnare"'), out.index("output {"))
 
     def test_idempotent(self):
         once = patch_logstash.patch(FIXTURE)
@@ -77,7 +77,7 @@ class LogstashPatch(unittest.TestCase):
     def test_real_tpot_config(self):
         p = os.path.join(os.environ["AK_TPOT_SRC"], "docker/elk/logstash/dist/logstash.conf")
         out = patch_logstash.patch(open(p).read())
-        self.assertEqual(out.count("artexkilla.json"), 1)
+        self.assertEqual(out.count("agentsnare.json"), 1)
         self.assertEqual(out.count("{") - out.count("}"), open(p).read().count("{") - open(p).read().count("}"))
 
 

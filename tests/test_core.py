@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 import socket, time, unittest
 from helpers import Running, recv_all, PUBLIC
-from artexkilla import lures, server
+from agentsnare import lures, server
 
 
 def http_get(port, path, host="decoy.test"):
@@ -33,7 +33,7 @@ class Core(unittest.TestCase):
         ev = self.r.events("artex.intent")
         self.assertTrue(any(e["intent"] == "Enumerate SMB shares on 10.0.0.5" for e in ev), ev)
         self.assertEqual(ev[-1]["severity"], "critical")
-        self.assertEqual(ev[-1]["type"], "ArtexKilla")
+        self.assertEqual(ev[-1]["type"], "AgentSnare")
 
     def test_connect_event_fields(self):
         http_get(self.r.ports["http"], "/x")

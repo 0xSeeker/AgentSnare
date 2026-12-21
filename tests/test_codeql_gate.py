@@ -25,7 +25,7 @@ def rule(rid, sev=None, level="warning"):
     return {"id": rid, "properties": props, "defaultConfiguration": {"level": level}}
 
 
-def result(rid, path="docker/artexkilla/dist/artexkilla/x.py", line=7, level=None):
+def result(rid, path="docker/agentsnare/dist/agentsnare/x.py", line=7, level=None):
     r = {"ruleId": rid, "message": {"text": "something about " + rid},
          "locations": [{"physicalLocation": {"artifactLocation": {"uri": path}, "region": {"startLine": line}}}]}
     if level:

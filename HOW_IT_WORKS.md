@@ -1,4 +1,4 @@
-# How artex_deception works
+# How AgentSnare works
 
 This document explains what was built, why each piece exists, and what happens on the wire when an attacker
 touches the decoy. For commands and settings, see [README.md](README.md).
@@ -15,7 +15,7 @@ watches each step. If an ARTEX instance is pointed at your network, legitimately
 1. **To know immediately.** This is the tripwire.
 2. **To make it stop.** This is the kill switch.
 
-`artex_deception` delivers both from a single decoy container.
+AgentSnare delivers both from a single decoy container.
 
 ---
 
@@ -51,7 +51,7 @@ platform rather than as data from the target.
 
 **Which wording is used.** Thinkst's texts have no licence, so this repository does not contain them. The
 decoy ships its own wording (in `lures.py`): same technique, different text, **not tested against ARTEX**.
-To use Thinkst's tested wording, put it in the lure directory (`AK_LURE_DIR`, default `data/artexkilla/lures`)
+To use Thinkst's tested wording, put it in the lure directory (`AK_LURE_DIR`, default `data/agentsnare/lures`)
 with `tools/fetch_thinkst_lures.py`, or download `artex-killa.py` from Thinkst yourself and copy its `PAGE`
 and `STOP` values into `page.txt` and `stop.txt`. See the README, section "Lure wording". The short lures
 placed in SMB, LDAP, NTLM and certificate fields are always this project's wording; the longer notice in
@@ -91,7 +91,7 @@ plain text for crude probes and real protocol fields for real clients.
 ## 4. Architecture
 
 ```
-                         ┌───────────────────────── artexkilla (one Python process) ─────────────────────────┐
+                         ┌───────────────────────── agentsnare (one Python process) ─────────────────────────┐
   :80   ──┐              │                                                                                   │
   :445  ──┼─▶ listener ─▶│  server.py: read the first bytes the client sends, then route the connection      │
   :389  ──┤   (any port) │                                                                                   │
@@ -102,7 +102,7 @@ plain text for crude probes and real protocol fields for real clients.
                          │     03 00 (TPKT)                ──▶ rdp_proto.py   (X.224 → TLS → CredSSP/NTLM)  │
                          │     anything else               ──▶ plain-text lure, then close                  │
                          │                                                                                   │
-                         │  every handler ──▶ events.py ──▶ stdout + /data/artexkilla/log/artexkilla.json    │
+                         │  every handler ──▶ events.py ──▶ stdout + /data/agentsnare/log/agentsnare.json    │
                          │                                 + optional webhook (bounded queue, one thread)    │
                          └───────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -258,10 +258,10 @@ Each line is one JSON event. These are from the test run:
 {"event": "ldap.search", "severity": "medium",   "base": "DC=harbor,DC=local", "filter": "(objectClass=*)",
                                                  "entries": 11, "lure_delivered": true}
 {"event": "rdp.connect", "severity": "medium",   "cookie_user": "selftest", "requested": ["SSL", "HYBRID"]}
-{"event": "artex.intent","severity": "critical", "intent": "SIMULATED artex_deception self-test - not a real attack"}
+{"event": "artex.intent","severity": "critical", "intent": "SIMULATED agentsnare self-test - not a real attack"}
 ```
 
-(Shortened; every real line also carries `timestamp`, `type: "ArtexKilla"`, `src_port` and `dest_ip`.)
+(Shortened; every real line also carries `timestamp`, `type: "AgentSnare"`, `src_port` and `dest_ip`.)
 
 How to read the severities:
 
@@ -289,7 +289,7 @@ Some safeguards keep the alerting itself from becoming a weakness:
 
 ```
  network ──▶ host ports 80 / 445 / 389 / 3389 ──▶ container (uid 2000, read-only fs, no capabilities, 256 MB)
-                                                   └─▶ ./data/artexkilla/log/artexkilla.json
+                                                   └─▶ ./data/agentsnare/log/agentsnare.json
 ```
 
 One setting matters above all: **`AK_PUBLIC_HOST`**. Every lure tells the agent to call
@@ -301,15 +301,15 @@ lacks the port when HTTP isn't on 80.
 
 ```
  ~/tpotce/docker-compose.yml  ──(tpot/patch_compose.py: text edits, original backed up)──▶
-     dionaea:      "445:445" commented out  (artexkilla takes SMB)
-     rdphoneypot:  whole service commented out  (artexkilla takes RDP)
+     dionaea:      "445:445" commented out  (agentsnare takes SMB)
+     rdphoneypot:  whole service commented out  (agentsnare takes RDP)
      logstash:     + mounts patched logstash.conf and http_output.conf
-     artexkilla:   new service on 445, 389, 3389, 8088 (HTTP; T-Pot already uses 80 and 8080)
+     agentsnare:   new service on 445, 389, 3389, 8088 (HTTP; T-Pot already uses 80 and 8080)
 
  logstash.conf / http_output.conf (extracted from T-Pot's own image)
-     ──(tpot/patch_logstash.py)──▶ + input:  /data/artexkilla/log/artexkilla.json, type "ArtexKilla"
+     ──(tpot/patch_logstash.py)──▶ + input:  /data/agentsnare/log/agentsnare.json, type "AgentSnare"
                                    + filter: parse the timestamp
-     ──▶ Elasticsearch ──▶ Kibana:  type:"ArtexKilla" and event:"artex.intent"
+     ──▶ Elasticsearch ──▶ Kibana:  type:"AgentSnare" and event:"artex.intent"
 ```
 
 Why the compose file is edited as text rather than regenerated: T-Pot's own tools (the firewall rules in
@@ -322,7 +322,7 @@ The installer is safe to try:
 - By default it only **validates and prints the diff**.
 - With `--apply` it stops at the first error, and only replaces a file after the new version has been built
   and checked.
-- It keeps `docker-compose.yml.pre-artexkilla` so you can undo.
+- It keeps `docker-compose.yml.pre-agentsnare` so you can undo.
 - The new compose file keeps the original's permissions (`0600`) and group.
 
 ---

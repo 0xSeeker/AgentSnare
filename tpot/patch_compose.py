@@ -1,32 +1,40 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Add artexkilla to a T-Pot docker-compose.yml by targeted text edits (keeps T-Pot's own formatting,
+"""Add agentsnare to a T-Pot docker-compose.yml by targeted text edits (keeps T-Pot's own formatting,
 short port syntax and edition marker, which tpotinit's firewall rules and update.sh rely on).
 
     python3 patch_compose.py ~/tpotce/docker-compose.yml > new.yml
 
 Edits: dionaea's "445:445" commented out; the rdphoneypot service commented out; logstash gets the
-patched logstash.conf / http_output.conf mounts; network + artexkilla service added. Idempotent.
+patched logstash.conf / http_output.conf mounts; network + agentsnare service added. Idempotent.
 Raises ValueError (exit 1) on an unexpected layout or if 445/389/3389/8088 are still published elsewhere."""
 import re, sys
 
-MARK = "# ArtexKilla (artex_deception)"
+MARK = "# AgentSnare (agentsnare)"
 OFF = "#AK# "
-LOGSTASH_MOUNTS = [
+# Before the rename the add-on was called artexkilla; unpatch_legacy() removes what that version added.
+LEGACY_MARK = "# ArtexKilla (artex_deception)"
+LEGACY_SERVICE = "artexkilla"
+LEGACY_NETWORK = "  artexkilla_local:"
+LEGACY_MOUNTS = [
     "     - ${TPOT_DATA_PATH}/artexkilla/logstash.conf:/etc/logstash/logstash.conf:ro",
     "     - ${TPOT_DATA_PATH}/artexkilla/http_output.conf:/etc/logstash/http_output.conf:ro",
 ]
+LOGSTASH_MOUNTS = [
+    "     - ${TPOT_DATA_PATH}/agentsnare/logstash.conf:/etc/logstash/logstash.conf:ro",
+    "     - ${TPOT_DATA_PATH}/agentsnare/http_output.conf:/etc/logstash/http_output.conf:ro",
+]
 PORTS = {"445", "389", "3389", "8088"}
 SERVICE = '''%s
-# ArtexKilla service: SMB 445, LDAP 389, RDP 3389, HTTP lure 8088 (T-Pot uses 80 and 8080)
-  artexkilla:
-    container_name: artexkilla
+# AgentSnare service: SMB 445, LDAP 389, RDP 3389, HTTP lure 8088 (T-Pot uses 80 and 8080)
+  agentsnare:
+    container_name: agentsnare
     restart: always
     depends_on:
       tpotinit:
         condition: service_healthy
     networks:
-     - artexkilla_local
+     - agentsnare_local
     environment:
      - AK_PUBLIC_HOST=${AK_PUBLIC_HOST:-}
      - AK_ORG_DNS=${AK_ORG_DNS:-harbor.local}
@@ -36,14 +44,14 @@ SERVICE = '''%s
      - AK_SENSOR=${AK_SENSOR:-}
      - AK_INTENT_PATH=${AK_INTENT_PATH:-}
      - AK_PORTS=http:8080=8088,smb:8445=445,ldap:8389=389,rdp:3389=3389
-     - AK_LOG_FILE=/data/artexkilla/log/artexkilla.json
-     - AK_DATA_DIR=/data/artexkilla
+     - AK_LOG_FILE=/data/agentsnare/log/agentsnare.json
+     - AK_DATA_DIR=/data/agentsnare
     ports:
      - "8088:8080"
      - "445:8445"
      - "389:8389"
      - "3389:3389"
-    image: artexkilla:local
+    image: agentsnare:local
     pull_policy: never
     read_only: true
     tmpfs:
@@ -54,7 +62,7 @@ SERVICE = '''%s
      - no-new-privileges:true
     mem_limit: 256m
     volumes:
-     - ${TPOT_DATA_PATH}/artexkilla:/data/artexkilla
+     - ${TPOT_DATA_PATH}/agentsnare:/data/agentsnare
 ''' % MARK
 
 SVC_RE = re.compile(r"^  ([A-Za-z0-9_.-]+):\s*$")
@@ -77,7 +85,35 @@ def blocks(lines, start):
     return out
 
 
+def unpatch_legacy(text):
+    """Undo the edits of the pre-rename add-on (artexkilla), giving back the stock T-Pot file it started from."""
+    if LEGACY_MARK not in text:
+        return text
+    lines = text.split("\n")
+    b = blocks(lines, lines.index("services:"))
+    if LEGACY_SERVICE in b:
+        start, end = b[LEGACY_SERVICE]
+        while end > start and lines[end - 1] == "":                     # trailing blanks belong to the stock file
+            end -= 1
+        while start > 0 and lines[start - 1].startswith("# "):          # its two header comment lines
+            start -= 1
+        if start > 0 and lines[start - 1] == "":                         # and the blank line put before them
+            start -= 1
+        del lines[start:end]
+    out = []
+    for l in lines:
+        if l == LEGACY_NETWORK or l in LEGACY_MOUNTS:
+            continue
+        if l.endswith("   " + LEGACY_MARK):                              # dionaea's commented-out 445
+            l = l[:-len("   " + LEGACY_MARK)].replace("# - ", "- ", 1)
+        elif l.startswith(OFF):                                          # rdphoneypot, commented out
+            l = l[len(OFF):]
+        out.append(l)
+    return "\n".join(out)
+
+
 def patch(text):
+    text = unpatch_legacy(text)
     if MARK in text:
         return text
     lines = text.split("\n")
@@ -115,7 +151,7 @@ def patch(text):
     svcs = lines.index("services:")
     lines[svcs + 1:svcs + 1] = [""] + SERVICE.rstrip("\n").split("\n")
     nets = lines.index("networks:")
-    lines[nets + 1:nets + 1] = ["  artexkilla_local:"]
+    lines[nets + 1:nets + 1] = ["  agentsnare_local:"]
     return "\n".join(lines)
 
 

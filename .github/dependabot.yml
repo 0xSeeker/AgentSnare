@@ -4,7 +4,7 @@ updates:
     directory: /
     schedule: {interval: weekly}
   - package-ecosystem: docker          # python:3.12-alpine base of the decoy
-    directory: /docker/artexkilla
+    directory: /docker/agentsnare
     schedule: {interval: weekly}
   - package-ecosystem: docker          # ubuntu:24.04 base of the CI attacker toolbox
     directory: /ci/attacker

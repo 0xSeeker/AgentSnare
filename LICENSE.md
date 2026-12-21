@@ -1,4 +1,4 @@
-Required Notice: Copyright 2026 0xSeeker - artex_deception
+Required Notice: Copyright 2026 0xSeeker - AgentSnare
 
 # PolyForm Noncommercial License 1.0.0
 

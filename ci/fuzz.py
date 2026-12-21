@@ -5,7 +5,7 @@ port (random bytes, protocol headers followed by junk, absurd lengths, half-sent
 Then it checks that every port still answers correctly and, with --log, that the decoy logged at most one
 error per connection. Standard library only.
 
-  ci/fuzz.py <host> [--http 80 --smb 445 --ldap 389 --rdp 3389] [--seconds 60] [--log path/to/artexkilla.json]
+  ci/fuzz.py <host> [--http 80 --smb 445 --ldap 389 --rdp 3389] [--seconds 60] [--log path/to/agentsnare.json]
 """
 import argparse
 import json

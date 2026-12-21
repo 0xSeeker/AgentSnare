@@ -74,27 +74,27 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends smbclient ldap-utils nmap curl
       - name: Build images (decoy, attacker toolbox)
         run: |
-          docker build -t artexkilla:local docker/artexkilla
+          docker build -t agentsnare:local docker/agentsnare
           docker build -t artex-attacker:ci ci/attacker
       - name: Vulnerability scan of the decoy image (Trivy, fixable HIGH/CRITICAL)
         run: >-
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0
-          image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 artexkilla:local
+          image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 agentsnare:local
       - name: Image holds only the decoy package
-        run: ci/check_repo.sh artexkilla:local
+        run: ci/check_repo.sh agentsnare:local
       - name: Standard-library tests on the image's own Python
         run: >-
-          docker run --rm -v "$PWD:/src:ro" -w /src/tests --entrypoint python3 artexkilla:local
+          docker run --rm -v "$PWD:/src:ro" -w /src/tests --entrypoint python3 agentsnare:local
           -m unittest -v test_core test_main test_rdp_tls_race
       - name: Start standalone decoy (docker compose)
         run: |
           printf 'AK_PUBLIC_HOST=%s\nAK_SENSOR=ci\n' "$HOST_IP" > .env
-          mkdir -p data/artexkilla && sudo chown -R 2000:2000 data/artexkilla
+          mkdir -p data/agentsnare && sudo chown -R 2000:2000 data/agentsnare
           docker compose up -d
           for _ in $(seq 1 30); do curl -sf -o /dev/null "http://$HOST_IP/" && break; sleep 1; done
           docker compose ps
       - name: Container hardening
-        run: ci/hardening.sh artexkilla
+        run: ci/hardening.sh agentsnare
       - name: Simulated ARTEX probe
         run: python3 tools/simulate_artex.py "$HOST_IP"
       - name: Real clients on the runner (nmap at -v0)
@@ -102,18 +102,18 @@ jobs:
       - name: Real clients from a separate container (nmap 7.94, FreeRDP 3; none may be missing)
         run: ci/attack_from_container.sh "$HOST_IP" 80 445 389 3389
       - name: Honeytoken (leak on LDAP and SMB, same every time, logons with it detected, survives restart)
-        run: ci/honeytoken_e2e.sh artexkilla "$HOST_IP"
+        run: ci/honeytoken_e2e.sh agentsnare "$HOST_IP"
       - name: FreeRDP right after a decoy restart (RDP TLS race)
-        run: ci/rdp_after_restart.sh artexkilla "$HOST_IP" 3389 3
+        run: ci/rdp_after_restart.sh agentsnare "$HOST_IP" 3389 3
       - name: NetExec from the attacker container (SMB shares, LDAP anonymous and simple bind, post-login modules)
         run: docker run --rm -v "$PWD:/src:ro" -w /src artex-attacker:ci ci/toolkit_checks.sh "$HOST_IP"
       - name: Fuzz every port for 60 s, then check the decoy still answers
-        run: sudo python3 ci/fuzz.py "$HOST_IP" --seconds 60 --log data/artexkilla/log/artexkilla.json
+        run: sudo python3 ci/fuzz.py "$HOST_IP" --seconds 60 --log data/agentsnare/log/agentsnare.json
       - name: Decoy log
         if: always()
         run: |
           docker compose logs --no-color | tail -n 100
-          sudo tail -n 50 data/artexkilla/log/artexkilla.json
+          sudo tail -n 50 data/agentsnare/log/agentsnare.json
       - name: Stop
         if: always()
         run: docker compose down
@@ -135,4 +135,4 @@ jobs:
         run: |
           docker logs --tail 80 logstash
           docker logs --tail 40 elasticsearch
-          docker logs --tail 40 artexkilla
+          docker logs --tail 40 agentsnare

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Test harness: runs artexkilla listeners in a background asyncio loop."""
+"""Test harness: runs agentsnare listeners in a background asyncio loop."""
 import asyncio, json, os, socket, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "docker", "artexkilla", "dist"))
+sys.path.insert(0, os.path.join(ROOT, "docker", "agentsnare", "dist"))
 ORACLES = os.environ.get("AK_ORACLES")          # dir holding impacket / ldap3 (test-only)
 if ORACLES:
     sys.path.insert(0, ORACLES)
 
-from artexkilla import events, honeytoken, server  # noqa: E402
+from agentsnare import events, honeytoken, server  # noqa: E402
 
 PUBLIC = "decoy.test:8080"
 
@@ -19,7 +19,7 @@ class Running:
     def __init__(self, protocols=("http", "smb", "ldap", "rdp"), public_host=PUBLIC, banner_delay=0.5, webhook=None,
                  data_dir=None, env=None):
         self.tmp = data_dir or tempfile.mkdtemp(prefix="ak-test-")
-        self.log_path = os.path.join(self.tmp, "artexkilla.json")
+        self.log_path = os.path.join(self.tmp, "agentsnare.json")
         self.logger = events.Logger(self.log_path, webhook=webhook, stdout=False)
         self.ctx = server.Context(logger=self.logger, public_host=public_host, http_port=8080,
                                   banner_delay=banner_delay, idle_timeout=5, data_dir=self.tmp)

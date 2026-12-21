@@ -15,7 +15,7 @@ from helpers import Running
 from ldap3 import Server, Connection, NTLM, SUBTREE
 from impacket.smbconnection import SMBConnection, SessionError
 from impacket import ntlm as intlm
-from artexkilla import honeytoken, md4, ber
+from agentsnare import honeytoken, md4, ber
 import test_rdp
 
 
@@ -240,7 +240,7 @@ class Startup(unittest.TestCase):
     def test_startup_names_the_account_but_never_the_password(self):
         import io
         import contextlib
-        from artexkilla import __main__ as main
+        from agentsnare import __main__ as main
         d = tempfile.mkdtemp()
         log = os.path.join(d, "l.json")
         env = {"AK_DATA_DIR": d, "AK_LOG_FILE": log, "AK_STDOUT": "0", "AK_PORTS": "ldap:0=389"}

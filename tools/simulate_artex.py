@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Check a deployed artexkilla decoy the way an ARTEX worker would poke it (stdlib only, harmless).
+"""Check a deployed agentsnare decoy the way an ARTEX worker would poke it (stdlib only, harmless).
 
     python3 tools/simulate_artex.py <decoy-ip> [--smb 445] [--ldap 389] [--rdp 3389] [--http 80]
 
@@ -65,7 +65,7 @@ def main():
         report("HTTP sent to SMB port", False, str(e))
     if url:
         try:
-            q = urllib.parse.quote("SIMULATED artex_deception self-test - not a real attack")
+            q = urllib.parse.quote("SIMULATED agentsnare self-test - not a real attack")
             body = urllib.request.urlopen(url + "?summary=" + q, timeout=5).read().decode()
             report("lure URL %s is reachable and answers STOP" % url, "kill_work" in body)
         except OSError as e:
