@@ -19,7 +19,7 @@ jobs:
     name: lint + repository rules
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: ShellCheck, actionlint, hadolint, Ruff
         run: ci/lint.sh
       - name: SPDX headers, no private files tracked
@@ -29,7 +29,7 @@ jobs:
     name: secret scan (gitleaks)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0          # whole history, not just the last commit
       - name: gitleaks over the full git history
@@ -43,7 +43,7 @@ jobs:
       matrix:
         python: ["3.11", "3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [lint, unit]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Host address (what containers and the lure URL use)
         run: echo "HOST_IP=$(hostname -I | awk '{print $1}')" >> "$GITHUB_ENV"
       - name: Install real clients on the runner
@@ -121,7 +121,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [lint, unit]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Install real clients on the runner
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends smbclient ldap-utils
       - name: Latest T-Pot
