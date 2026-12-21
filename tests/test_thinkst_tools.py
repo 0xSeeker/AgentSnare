@@ -62,6 +62,13 @@ class FetchCommand(unittest.TestCase):
         with open(os.path.join(out, "stop.txt")) as f:
             self.assertEqual(f.read(), STOP)
 
+    def test_written_texts_are_not_readable_by_every_user(self):
+        _, src = tmpfile(SOURCE)
+        out = os.path.join(tempfile.mkdtemp(prefix="lures-out-"), "lures")
+        fetch.main(["--from-file", src, "--out", out, "--no-verify"])
+        for name in ("page.txt", "stop.txt"):
+            self.assertEqual(os.stat(os.path.join(out, name)).st_mode & 0o777, 0o600, name)
+
     def test_checksum_mismatch_is_refused_unless_told_otherwise(self):
         _, src = tmpfile(SOURCE)
         out = tempfile.mkdtemp(prefix="lures-out-")

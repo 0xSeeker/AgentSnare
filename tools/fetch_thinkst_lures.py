@@ -56,7 +56,7 @@ def write(out, name, text):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
-    os.chmod(tmp, 0o644)
+    os.chmod(tmp, 0o600)                                     # owner only: uid 2000 once chowned (root run)
     os.replace(tmp, path)
     return path
 
@@ -90,6 +90,9 @@ def main(argv=None):
     if os.geteuid() == 0:                                    # data dirs belong to the container user
         for p in [a.out] + paths:
             os.chown(p, OWNER_UID, OWNER_GID)
+    else:
+        print("note: not run as root, so the decoy (uid %d) cannot read these files yet:\n"
+              "      sudo chown -R %d:%d %s" % (OWNER_UID, OWNER_UID, OWNER_GID, a.out), file=sys.stderr)
     print("wrote %s and %s from %s\n"
           "These texts are (c) Thinkst Applied Research (https://github.com/thinkst/artex-killa), for your own\n"
           "installation only: do not commit or redistribute them. Restart the decoy to use them; its startup\n"

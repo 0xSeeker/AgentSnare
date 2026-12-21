@@ -30,6 +30,13 @@ Found by deploying standalone and inside T-Pot 24.04.1 and attacking both over t
 
 ### Fixed
 
+- `ci/rdp_after_restart.sh`: waits for the startup event of the restarted run. `docker logs` keeps earlier
+  runs' lines, so an old startup line ended the wait before the decoy listened, and FreeRDP failed with
+  "BIO_read retries exceeded" (seen in CI round 2). A fast client right after the old wait was refused 3 times
+  in 5; after the fix 0 in 5.
+- `tools/fetch_thinkst_lures.py` writes `page.txt`/`stop.txt` with mode `0600` (CodeQL
+  `py/overly-permissive-file`); run as root it gives them to uid 2000, the decoy's user. Run without root it
+  says which `chown` the decoy needs.
 - RDP: the TLS context is now ready before the X.224 Connection Confirm is sent, and `start_tls()` follows
   the write directly. On Python 3.12 (the image's Python) a ClientHello sent right after the confirm could land
   in the plain-text stream buffer; the handshake then hung and FreeRDP never saw the certificate lure
