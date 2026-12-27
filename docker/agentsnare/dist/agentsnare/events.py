@@ -64,8 +64,8 @@ class Logger:
         while True:
             line = self._q.get()
             try:
-                req = urllib.request.Request(self.webhook, data=line.encode(), headers={"Content-Type": "application/json"})
-                urllib.request.urlopen(req, timeout=5).close()
+                req = urllib.request.Request(self.webhook, data=line.encode(), headers={"Content-Type": "application/json"})  # noqa: S310 - address set by the owner
+                urllib.request.urlopen(req, timeout=5).close()  # noqa: S310 - same
             except Exception as e:                      # never let alerting break the decoy
                 print(json.dumps({"type": "AgentSnare", "event": "webhook.error", "error": str(e)}),
                       file=sys.stderr, flush=True)

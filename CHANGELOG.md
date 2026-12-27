@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-27
+
+### Security
+
+- New CI job "code security" (`ci/security.sh`): Ruff's security rules for Python, zizmor for the workflows and Trivy
+  for the Dockerfiles. Any finding fails.
+- CodeQL gate: a finding that has to stay can be accepted by a comment with a reason on the line above it.
+- GitHub actions are pinned to a commit, checkouts no longer keep the token, and Dependabot waits a week before it
+  proposes a new release.
+- Ruff now also checks the decoy's own code: it skipped it, because the folder is named `dist`.
 
 ### Changed
 

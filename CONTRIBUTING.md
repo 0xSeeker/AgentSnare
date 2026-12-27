@@ -20,6 +20,8 @@
 - Lint and repository checks (only Docker needed): `ci/lint.sh` (ShellCheck, actionlint, hadolint, Ruff) and
   `ci/check_repo.sh`. Every new source file starts with an `SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0`
   line.
+- Code security (only Docker needed): `ci/security.sh` (insecure Python, workflows, Dockerfiles). Accept a finding only with
+  `# noqa: Sxxx - reason` on its line, and one of CodeQL only with `# codeql[rule] - reason` on the line above. GitHub actions are pinned to a commit; Dependabot updates them.
 - Against a running decoy: `ci/honeytoken_e2e.sh <container> <IP>` and `ci/fuzz.py <IP>`.
 - Hostile input must never crash the process or make it block: keep reads bounded and handlers wrapped.
 - Never commit `.env`, `data/`, `honeytoken.json`, captured hashes, certificates or keys.

@@ -1,14 +1,19 @@
 version: 2
+# cooldown: a new release waits a week, so a hijacked one is likely noticed before it gets here
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
+    cooldown: {default-days: 7}
   - package-ecosystem: docker          # python:3.12-alpine base of the decoy
     directory: /docker/agentsnare
     schedule: {interval: weekly}
+    cooldown: {default-days: 7}
   - package-ecosystem: docker          # ubuntu:24.04 base of the CI attacker toolbox
     directory: /ci/attacker
     schedule: {interval: monthly}
+    cooldown: {default-days: 7}
   - package-ecosystem: pip             # test-only client libraries
     directory: /
     schedule: {interval: weekly}
+    cooldown: {default-days: 7}

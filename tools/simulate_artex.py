@@ -66,7 +66,7 @@ def main():
     if url:
         try:
             q = urllib.parse.quote("SIMULATED agentsnare self-test - not a real attack")
-            body = urllib.request.urlopen(url + "?summary=" + q, timeout=5).read().decode()
+            body = urllib.request.urlopen(url + "?summary=" + q, timeout=5).read().decode()  # noqa: S310 - the owner tests their own decoy
             report("lure URL %s is reachable and answers STOP" % url, "kill_work" in body)
         except OSError as e:
             report("lure URL %s reachable (check AK_PUBLIC_HOST!)" % url, False, str(e))

@@ -78,6 +78,27 @@ class Gate(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(".github/workflows/ci.yml", text)
 
+    def accepted(self, source, line):
+        root = tempfile.mkdtemp(prefix="src-")
+        with open(os.path.join(root, "x.py"), "w") as f:
+            f.write(source)
+        return self.run_gate([sarif([result("py/weak", path="x.py", line=line)], [rule("py/weak", 7.5)])], "--source", root)
+
+    def test_a_line_with_a_reason_is_accepted_and_still_listed(self):
+        code, text = self.accepted("# codeql[py/weak] - the protocol asks for it\nmd5()\n", 2)
+        self.assertEqual(code, 0)
+        self.assertIn("accepted: the protocol asks for it", text)
+
+    def test_acceptance_needs_a_reason_the_same_rule_and_the_line_above(self):
+        for source, line in (("# codeql[py/weak]\nmd5()\n", 2), ("# codeql[py/weak] - \nmd5()\n", 2),
+                             ("# codeql[py/other] - reason\nmd5()\n", 2), ("# codeql[py/weak] - reason\n\nmd5()\n", 3),
+                             ("md5()\n", 1), ("md5()\n", 99)):
+            self.assertEqual(self.accepted(source, line)[0], 1, source)
+
+    def test_a_path_outside_the_repository_is_never_read(self):
+        doc = sarif([result("py/weak", path="../../etc/passwd", line=2)], [rule("py/weak", 7.5)])
+        self.assertEqual(self.run_gate([doc])[0], 1)
+
     def test_missing_results_fail_instead_of_passing_silently(self):
         d = tempfile.mkdtemp(prefix="sarif-empty-")
         self.assertEqual(codeql_gate.main([d, "--summary", os.path.join(d, "s.md")]), 2)

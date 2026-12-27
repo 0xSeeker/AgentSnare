@@ -1,0 +1,5 @@
+# Findings of ci/security.sh that are accepted, and why.
+misconfigurations:
+  - id: DS-0002          # runs as root
+    paths: [ci/attacker/Dockerfile]
+    statement: CI only, a client; some of its tools need root

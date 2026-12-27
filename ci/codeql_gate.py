@@ -7,9 +7,14 @@ Lists every finding in the job summary and exits 1 if any has a security severit
 --min-severity (CVSS-style score; 7.0 = high, 9.0 = critical). Exits 2 when there are no results to read,
 so a broken analysis never passes silently.
 
+A finding that has to stay, for example MD5 inside NTLM, is accepted by a comment on the line right above it, with
+the rule and a reason. It stays in the list:
+
+    # codeql[py/weak-sensitive-data-hashing] - NTLM is defined with MD5
+
     python3 ci/codeql_gate.py sarif-results [--min-severity 7.0] [--summary "$GITHUB_STEP_SUMMARY"]
 """
-import argparse, glob, json, os, sys
+import argparse, glob, json, os, re, sys
 
 
 def _rules(run):
@@ -39,11 +44,24 @@ def findings(doc):
                    "message": " ".join(res.get("message", {}).get("text", "").split())[:200]}
 
 
+def reason(root, x):
+    """Why the finding is accepted, from the comment on the line above it, or None."""
+    path, _, line = x["where"].rpartition(":")
+    path = os.path.realpath(os.path.join(root, path))
+    if not line.isdigit() or not path.startswith(os.path.realpath(root) + os.sep) or not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        above = fh.read().split("\n")[:int(line) - 1][-1:]
+    m = re.fullmatch(r"\s*# codeql\[%s\] - (\S.*)" % re.escape(x["rule"]), above[0]) if above else None
+    return m[1] if m else None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("sarif_dir")
     ap.add_argument("--min-severity", type=float, default=7.0)
     ap.add_argument("--summary", default=os.environ.get("GITHUB_STEP_SUMMARY") or os.devnull)
+    ap.add_argument("--source", default=".", help="root of the checked-out repository")
     a = ap.parse_args(argv)
 
     files = sorted(glob.glob(os.path.join(a.sarif_dir, "*.sarif")))
@@ -57,11 +75,18 @@ def main(argv=None):
             with open(f) as fh:
                 found += list(findings(json.load(fh)))
         found.sort(key=lambda x: -(x["severity"] or 0))
-        blocking = [x for x in found if x["severity"] is not None and x["severity"] >= a.min_severity]
+        blocking = []
+        for x in found:
+            if x["severity"] is not None and x["severity"] >= a.min_severity:
+                why = reason(a.source, x)
+                if why:
+                    x["message"] = "accepted: %s. %s" % (why, x["message"])
+                else:
+                    blocking.append(x)
         if not found:
             lines.append("No findings (%d result file(s))." % len(files))
         else:
-            lines += ["%d finding(s), %d at security severity >= %.1f (these fail the build)." %
+            lines += ["%d finding(s), %d not accepted at security severity >= %.1f (these fail the build)." %
                       (len(found), len(blocking), a.min_severity), "",
                       "| security severity | level | rule | where | message |", "|---|---|---|---|---|"]
             for x in found:

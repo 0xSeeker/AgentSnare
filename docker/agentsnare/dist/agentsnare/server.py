@@ -19,7 +19,7 @@ class Context:
     http_port: int = 80              # published HTTP port, used when public_host is unset
     banner_delay: float = 2.0        # silence before we send the plain-text lure
     idle_timeout: float = 60.0
-    data_dir: str = "/tmp/agentsnare"
+    data_dir: str = "/tmp/agentsnare"     # noqa: S108 - placeholder, __main__ always sets it
     org: dict = dataclasses.field(default_factory=lambda: {
         "netbios_domain": "HARBOR", "dns_domain": "harbor.local", "hostname": "DC01",
         "base_dn": "DC=harbor,DC=local"})
@@ -156,7 +156,7 @@ async def _handle(reader, writer, ctx, protocol, public_port=None):
         try:
             writer.close()
             await asyncio.wait_for(writer.wait_closed(), 2)
-        except Exception:
+        except Exception:  # noqa: S110 - already closing, nothing to report
             pass
 
 

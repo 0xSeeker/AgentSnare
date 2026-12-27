@@ -2,7 +2,13 @@
 # Rules that catch real bugs (pyflakes, pycodestyle errors, bugbear); style is not enforced.
 target-version = "py311"
 line-length = 120
+# Ruff skips folders named "dist" by default, and that is where the decoy's code is
+exclude = [".git", ".venv", "__pycache__", "data"]
 
 [lint]
 select = ["E4", "E7", "E9", "F", "B"]
 ignore = ["E401", "E731", "E741"]   # style: several imports per line, lambdas, the name "l"
+
+[lint.per-file-ignores]   # for ci/security.sh: made-up passwords, local test servers
+"tests/*" = ["S106", "S108", "S310"]
+"ci/fuzz.py" = ["S311"]   # repeatable random input

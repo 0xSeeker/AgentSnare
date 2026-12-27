@@ -43,7 +43,7 @@ def extract(source):
 
 
 def download(url):
-    with urllib.request.urlopen(url, timeout=30) as r:
+    with urllib.request.urlopen(url, timeout=30) as r:  # noqa: S310 - pinned address, or the one the user typed
         data = r.read(MAX_SOURCE + 1)
     if len(data) > MAX_SOURCE:
         raise ValueError("download larger than %d bytes" % MAX_SOURCE)
