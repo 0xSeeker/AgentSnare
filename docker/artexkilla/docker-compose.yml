@@ -1,5 +1,0 @@
-# Build helper, T-Pot convention (docker/<name>/docker-compose.yml)
-services:
-  artexkilla:
-    build: .
-    image: artexkilla:local
